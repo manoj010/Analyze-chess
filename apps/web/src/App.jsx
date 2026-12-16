@@ -29,6 +29,7 @@ import AnalysisPanel from './components/AnalysisPanel.jsx';
 import OpeningsPanel from './components/OpeningsPanel.jsx';
 import StartMenuModal from './components/StartMenuModal.jsx';
 import ImportExportModal from './components/ImportExportModal.jsx';
+import BoardEditorModal from './components/BoardEditorModal.jsx';
 
 const PREFS_KEY = 'analyze_chess_prefs_v1';
 
@@ -78,8 +79,10 @@ export default function App() {
 
   const [startMenuVisible, setStartMenuVisible] = useState(true);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [editorModalOpen, setEditorModalOpen] = useState(false);
   const [appMode, setAppMode] = useState('analyze'); // 'analyze' | 'openings' | 'play_engine'
   const [engineChallengeLabel, setEngineChallengeLabel] = useState('Master (Max)');
+  const [resignedSide, setResignedSide] = useState(null);
   const [activeTab, setActiveTab] = useState('analysis');
   const [openingsTabVisible, setOpeningsTabVisible] = useState(false);
 
@@ -135,6 +138,7 @@ export default function App() {
   const analysisEnabledRef = useRef(analysisEnabled);
   const vsEngineRef = useRef(vsEngine);
   const skillLevelRef = useRef(skillLevel);
+  const resignedSideRef = useRef(resignedSide);
   const practiceRef = useRef(practice);
   const orientationRef = useRef(orientation);
   const soundEnabledRef = useRef(soundEnabled);
@@ -145,6 +149,7 @@ export default function App() {
   analysisEnabledRef.current = analysisEnabled;
   vsEngineRef.current = vsEngine;
   skillLevelRef.current = skillLevel;
+  resignedSideRef.current = resignedSide;
   practiceRef.current = practice;
   orientationRef.current = orientation;
   soundEnabledRef.current = soundEnabled;
@@ -189,12 +194,13 @@ export default function App() {
 
       if (!engineRef.current) return;
 
-      const isActivelyDrilling =
-        Boolean(practiceRef.current) &&
-        practiceRef.current.index < practiceRef.current.sanMoves.length;
-
+      const isAtLatest = !getNextMainNodeId(treeRef.current, curNode.id);
       const engineTurnToMove =
-        vsEngineRef.current && !isActivelyDrilling && c.turn() !== orientationRef.current;
+        vsEngineRef.current &&
+        !isActivelyDrilling &&
+        !resignedSideRef.current &&
+        isAtLatest &&
+        c.turn() !== orientationRef.current;
 
       const isFreshBoard =
         curNode.ply === 0 && targetFen === DEFAULT_START_FEN && !engineTurnToMove;
@@ -425,9 +431,15 @@ export default function App() {
         const isActivelyDrilling =
           Boolean(practiceRef.current) &&
           practiceRef.current.index < practiceRef.current.sanMoves.length;
+        const curNodeForReply =
+          treeRef.current.nodes[currentNodeIdRef.current] ||
+          treeRef.current.nodes[treeRef.current.rootId];
+        const isAtLatestReply = !getNextMainNodeId(treeRef.current, curNodeForReply.id);
         if (
           vsEngineRef.current &&
           !isActivelyDrilling &&
+          !resignedSideRef.current &&
+          isAtLatestReply &&
           data.searchId === searchIdRef.current &&
           data.bestmove &&
           data.bestmove !== '(none)'
@@ -538,6 +550,7 @@ export default function App() {
     setPracticeFeedback('');
     setPracticeError(false);
     setActiveOpeningNotes(null);
+    setResignedSide(null);
   }, []);
 
   const jumpToNode = useCallback((nodeId) => {
@@ -607,7 +620,12 @@ export default function App() {
 
   const tryMove = useCallback(
     (fromSq, toSq) => {
-      if (appMode === 'play_engine' && chess.turn() !== orientation) return false;
+      if (
+        appMode === 'play_engine' &&
+        (resignedSide || chess.turn() !== orientation || Boolean(getNextMainNodeId(tree, currentNode.id)))
+      ) {
+        return false;
+      }
       const candidates = chess
         .moves({ square: fromSq, verbose: true })
         .filter((m) => m.to === toSq);
@@ -619,7 +637,7 @@ export default function App() {
       }
       return executeMove(fromSq, toSq);
     },
-    [chess, executeMove, appMode, orientation]
+    [chess, executeMove, appMode, orientation, resignedSide, tree, currentNode.id]
   );
 
   const handleSelectSquare = useCallback(
@@ -628,7 +646,10 @@ export default function App() {
         setSelectedSquare(null);
         return;
       }
-      if (appMode === 'play_engine' && chess.turn() !== orientation) {
+      if (
+        appMode === 'play_engine' &&
+        (resignedSide || chess.turn() !== orientation || Boolean(getNextMainNodeId(tree, currentNode.id)))
+      ) {
         setSelectedSquare(null);
         return;
       }
@@ -645,7 +666,7 @@ export default function App() {
         setSelectedSquare(null);
       }
     },
-    [chess, selectedSquare, legalTargets, tryMove, appMode, orientation]
+    [chess, selectedSquare, legalTargets, tryMove, appMode, orientation, resignedSide, tree, currentNode.id]
   );
 
   const handleResolvePromotion = (pieceChar) => {
@@ -711,6 +732,9 @@ export default function App() {
     const sanMoves = parseSanMovesFromPgnText(opening.moves);
     if (sanMoves.length === 0) return;
 
+    if (opening.side && opening.side !== orientation) {
+      setOrientation(opening.side);
+    }
     setTree(createInitialTree());
     setCurrentNodeId('root');
     setSelectedSquare(null);
@@ -860,7 +884,40 @@ export default function App() {
 
   const nextMainId = getNextMainNodeId(tree, currentNode.id);
   const lastMainId = getLastMainNodeId(tree, currentNode.id);
-  const currentPgn = useMemo(() => serializeTreeToPgn(tree), [tree]);
+
+  let pgnResult = '*';
+  let engineGameResult = null;
+  if (resignedSide) {
+    pgnResult = resignedSide === 'w' ? '0-1' : '1-0';
+    engineGameResult = 'You Resigned';
+  } else if (chess.isCheckmate()) {
+    const winner = chess.turn() === 'w' ? 'b' : 'w';
+    pgnResult = winner === 'w' ? '1-0' : '0-1';
+    engineGameResult = winner === orientation ? 'You Won by Checkmate!' : 'Stockfish Won by Checkmate';
+  } else if (chess.isDraw()) {
+    pgnResult = '1/2-1/2';
+    engineGameResult = 'Game Drawn';
+  }
+
+  const currentPgn = useMemo(
+    () =>
+      serializeTreeToPgn(tree, {
+        result: pgnResult,
+        white:
+          appMode === 'play_engine'
+            ? orientation === 'w'
+              ? 'You'
+              : `Stockfish (${engineChallengeLabel})`
+            : 'White',
+        black:
+          appMode === 'play_engine'
+            ? orientation === 'b'
+              ? 'You'
+              : `Stockfish (${engineChallengeLabel})`
+            : 'Black',
+      }),
+    [tree, pgnResult, appMode, orientation, engineChallengeLabel]
+  );
 
   let engineStatusText = `depth=${currentDepth} | ${engineLabel}`;
   if (engineError) engineStatusText = `Engine error: ${engineError}`;
@@ -969,10 +1026,14 @@ export default function App() {
           active={activeTab === 'analysis'}
           playEngineMode={appMode === 'play_engine'}
           engineChallengeLabel={engineChallengeLabel}
+          engineGameResult={engineGameResult}
+          onResignEngineGame={() => setResignedSide(orientation)}
+          onRematchEngineGame={() => resetGame(orientation)}
           onSwitchToAnalysis={() => {
             setAppMode('analyze');
             setVsEngine(false);
             setAnalysisEnabled(true);
+            setResignedSide(null);
           }}
           analysisEnabled={analysisEnabled}
           onToggleAnalysis={setAnalysisEnabled}
@@ -1021,6 +1082,33 @@ export default function App() {
           practiceFeedback={practiceFeedback}
           practiceError={practiceError}
           completedOpenings={completedOpenings}
+          onExportProgress={() => {
+            const blob = new Blob([JSON.stringify(completedOpenings, null, 2)], {
+              type: 'application/json',
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'analyze-chess-progress.json';
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+          onImportProgress={(file) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                const parsed = JSON.parse(String(reader.result || '{}'));
+                if (parsed && typeof parsed === 'object') {
+                  const merged = { ...completedOpenings, ...parsed };
+                  setCompletedOpenings(merged);
+                  saveCompletedOpenings(merged);
+                }
+              } catch {
+                // ignore invalid JSON
+              }
+            };
+            reader.readAsText(file);
+          }}
           vsEngine={vsEngine}
           onToggleVsEngine={setVsEngine}
           onPracticeHint={handlePracticeHint}
@@ -1124,8 +1212,16 @@ export default function App() {
         currentPgn={currentPgn}
         currentFen={currentNode.fen}
         onClose={() => setImportModalOpen(false)}
+        onOpenEditor={() => setEditorModalOpen(true)}
         onImportPgn={handleImportPgn}
         onImportFen={handleImportFen}
+      />
+
+      <BoardEditorModal
+        visible={editorModalOpen}
+        initialFen={currentNode.fen}
+        onClose={() => setEditorModalOpen(false)}
+        onApplyFen={(fen) => resetGame(orientation, fen)}
       />
     </div>
   );

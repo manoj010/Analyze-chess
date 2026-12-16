@@ -5,6 +5,7 @@ export default function ImportExportModal({
   currentPgn,
   currentFen,
   onClose,
+  onOpenEditor,
   onImportPgn,
   onImportFen,
 }) {
@@ -70,9 +71,20 @@ export default function ImportExportModal({
         <div className="import-section">
           <div className="import-label-row">
             <span>Current Position FEN</span>
-            <button className="mini-btn" onClick={() => copyText('fen', currentFen)}>
-              {copied === 'fen' ? 'Copied!' : 'Copy FEN'}
-            </button>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                className="mini-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenEditor();
+                }}
+              >
+                Edit Board
+              </button>
+              <button className="mini-btn" onClick={() => copyText('fen', currentFen)}>
+                {copied === 'fen' ? 'Copied!' : 'Copy FEN'}
+              </button>
+            </div>
           </div>
           <div className="readonly-box mono">{currentFen}</div>
         </div>

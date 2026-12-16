@@ -1,0 +1,16 @@
+{
+  "name": "Analyze-Chess",
+  "short_name": "Analyze-Chess",
+  "description": "Free local and web chess analysis and opening trainer powered by Stockfish 19",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1e1c1a",
+  "theme_color": "#1e1c1a",
+  "icons": [
+    {
+      "src": "./assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -39,6 +39,9 @@ export default function AnalysisPanel({
   active,
   playEngineMode,
   engineChallengeLabel,
+  engineGameResult,
+  onResignEngineGame,
+  onRematchEngineGame,
   onSwitchToAnalysis,
   analysisEnabled,
   onToggleAnalysis,
@@ -142,14 +145,27 @@ export default function AnalysisPanel({
       {playEngineMode ? (
         <section className="play-engine-banner">
           <div className="play-engine-info">
-            <strong>Playing vs Stockfish</strong>
+            <strong>
+              {engineGameResult ? engineGameResult : 'Playing vs Stockfish'}
+            </strong>
             <span>Level: {engineChallengeLabel}</span>
           </div>
-          {isGameOver && (
-            <button className="mini-btn primary" onClick={onSwitchToAnalysis}>
-              Analyze Game
-            </button>
-          )}
+          <div className="play-engine-actions">
+            {engineGameResult || isGameOver ? (
+              <>
+                <button className="mini-btn" onClick={onRematchEngineGame}>
+                  Rematch
+                </button>
+                <button className="mini-btn primary" onClick={onSwitchToAnalysis}>
+                  Analyze Game
+                </button>
+              </>
+            ) : (
+              <button className="mini-btn" onClick={onResignEngineGame}>
+                Resign
+              </button>
+            )}
+          </div>
         </section>
       ) : (
         <>

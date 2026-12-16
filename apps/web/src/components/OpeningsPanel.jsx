@@ -16,6 +16,8 @@ export default function OpeningsPanel({
   practiceFeedback,
   practiceError,
   completedOpenings,
+  onExportProgress,
+  onImportProgress,
   vsEngine,
   onToggleVsEngine,
   onPracticeHint,
@@ -218,28 +220,49 @@ export default function OpeningsPanel({
         )}
       </section>
 
-      {/* Pagination Bar */}
-      {allFiltered.length > PAGE_SIZE && (
-        <div className="pagination-bar">
-          <button
-            className="mini-btn"
-            disabled={safePage === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-          >
-            &lt; Prev
-          </button>
-          <span className="pagination-info">
-            Page {safePage + 1} / {totalPages}
-          </span>
-          <button
-            className="mini-btn"
-            disabled={safePage >= totalPages - 1}
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-          >
-            Next &gt;
-          </button>
-        </div>
-      )}
+      {/* Pagination & Progress Backup Bar */}
+      <div className="pagination-bar">
+        {allFiltered.length > PAGE_SIZE ? (
+          <>
+            <button
+              className="mini-btn"
+              disabled={safePage === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              &lt; Prev
+            </button>
+            <span className="pagination-info">
+              Page {safePage + 1} / {totalPages}
+            </span>
+            <button
+              className="mini-btn"
+              disabled={safePage >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            >
+              Next &gt;
+            </button>
+          </>
+        ) : (
+          <div className="backup-actions">
+            <button className="mini-btn" onClick={onExportProgress}>
+              Export Progress
+            </button>
+            <label className="mini-btn" style={{ cursor: 'pointer' }}>
+              Import
+              <input
+                type="file"
+                accept="application/json"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportProgress(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -100,7 +100,7 @@ export function getLastMainNodeId(tree, startId) {
   return cur.id;
 }
 
-export function serializeTreeToPgn(tree) {
+export function serializeTreeToPgn(tree, options = {}) {
   const serializeFrom = (nodeId, forceMoveNum = false) => {
     const node = tree.nodes[nodeId];
     if (!node || !node.children || node.children.length === 0) return '';
@@ -133,5 +133,22 @@ export function serializeTreeToPgn(tree) {
     return parts.join(' ');
   };
 
-  return serializeFrom(tree.rootId, true);
+  const movesText = serializeFrom(tree.rootId, true);
+  const result = options.result || '*';
+  const rootFen = tree.nodes[tree.rootId]?.fen;
+  const standardStart = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+  const headers = [
+    `[Event "${options.event || 'Analyze-Chess Game'}"]`,
+    `[Site "Analyze-Chess"]`,
+    `[White "${options.white || 'White'}"]`,
+    `[Black "${options.black || 'Black'}"]`,
+    `[Result "${result}"]`,
+  ];
+  if (rootFen && rootFen !== standardStart) {
+    headers.push('[SetUp "1"]');
+    headers.push(`[FEN "${rootFen}"]`);
+  }
+
+  return `${headers.join('\n')}\n\n${movesText ? `${movesText} ${result}` : result}`;
 }
