@@ -849,6 +849,8 @@ export default function App() {
         isPracticing={Boolean(practice)}
         canShowHint={Boolean(practice) && practice.index < practice.sanMoves.length}
         onPracticeHint={handlePracticeHint}
+        activeOpeningNotes={activeOpeningNotes}
+        onDismissNotes={() => setActiveOpeningNotes(null)}
         pendingPromotion={pendingPromotion}
         onResolvePromotion={handleResolvePromotion}
       />
@@ -959,7 +961,6 @@ export default function App() {
           bookMoves={bookMoves}
           allOpenings={allOpenings}
           popularOpenings={popularOpenings}
-          activeOpeningNotes={activeOpeningNotes}
           onPlayBookMove={(m) => executeMove(m.from, m.to, m.promotion)}
           onLoadOpening={loadOpening}
           onStartPractice={startPractice}

@@ -9,7 +9,6 @@ export default function OpeningsPanel({
   bookMoves,
   allOpenings,
   popularOpenings,
-  activeOpeningNotes,
   onPlayBookMove,
   onLoadOpening,
   onStartPractice,
@@ -87,14 +86,6 @@ export default function OpeningsPanel({
             </button>
           </div>
         </div>
-      )}
-
-      {/* Opening Ideas / Notes Card */}
-      {activeOpeningNotes && (
-        <section className="opening-notes-card">
-          <div className="notes-title">Opening Ideas — {activeOpeningNotes.name}</div>
-          <p className="notes-body">{activeOpeningNotes.notes}</p>
-        </section>
       )}
 
       {/* Next Book Moves */}

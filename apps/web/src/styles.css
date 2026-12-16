@@ -1653,3 +1653,48 @@ html, body, #root {
   height: 22px;
   display: block;
 }
+
+/* Opening Ideas Card Below Board */
+.board-stage {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-stage.has-notes .board-wrapper {
+  height: min(calc(100vh - 110px), calc(100vw - 440px));
+}
+
+.board-stage.has-notes .board-container {
+  width: min(calc(100vh - 110px), calc(100vw - 478px));
+}
+
+.board-notes-card {
+  width: min(740px, calc(100vw - 440px));
+  background: #25292e;
+  border: 1px solid rgba(133, 169, 196, 0.35);
+  border-left: 4px solid #85a9c4;
+  border-radius: 6px;
+  padding: 9px 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.board-notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+@media (max-width: 900px) {
+  .board-stage.has-notes .board-wrapper {
+    height: auto;
+  }
+
+  .board-stage.has-notes .board-container {
+    width: min(calc(100vw - 52px), 520px);
+  }
+
+  .board-notes-card {
+    width: min(calc(100vw - 24px), 520px);
+  }
+}
