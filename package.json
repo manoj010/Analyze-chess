@@ -1,0 +1,46 @@
+{
+  "name": "chess-analysis-desktop",
+  "version": "1.0.0",
+  "description": "Shared React web & Electron desktop chess analysis application powered by Stockfish 19",
+  "main": "apps/desktop/main.js",
+  "scripts": {
+    "dev:web": "vite --config apps/web/vite.config.js",
+    "build:web": "vite build --config apps/web/vite.config.js",
+    "start": "npm run build:web && electron .",
+    "build": "npm run build:web && electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.local.analyze-chess",
+    "productName": "Analyze-Chess",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "apps/desktop/**/*",
+      "apps/web/dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "stockfish/stockfish-windows-x86-64-universal.exe",
+        "to": "stockfish/stockfish-windows-x86-64-universal.exe"
+      }
+    ],
+    "win": {
+      "icon": "apps/desktop/assets/icon.ico",
+      "target": [
+        "portable"
+      ]
+    }
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0-beta.8",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.0.1",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
+    "vite": "^8.0.8"
+  }
+}

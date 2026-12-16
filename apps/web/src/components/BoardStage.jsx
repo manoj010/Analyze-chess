@@ -1,0 +1,360 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { CHESS_PIECES } from '@shared/pieces.js';
+import { formatShortEval, scoreToWhitePercent } from '@shared/uci.js';
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+function squareToCoords(sq, orientation) {
+  const fileIdx = FILES.indexOf(sq[0]);
+  const rankIdx = RANKS.indexOf(sq[1]);
+  const col = orientation === 'w' ? fileIdx : 7 - fileIdx;
+  const row = orientation === 'w' ? rankIdx : 7 - rankIdx;
+  return { x: col * 100 + 50, y: row * 100 + 50 };
+}
+
+function buildArrowGeometry(fromSq, toSq, orientation) {
+  const from = squareToCoords(fromSq, orientation);
+  const to = squareToCoords(toSq, orientation);
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return null;
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const headLen = 34;
+  const headWidth = 34;
+  const startOffset = 14;
+  const endOffset = 10;
+
+  const sx = from.x + ux * startOffset;
+  const sy = from.y + uy * startOffset;
+  const ex = to.x - ux * (endOffset + headLen * 0.75);
+  const ey = to.y - uy * (endOffset + headLen * 0.75);
+  const tipX = to.x - ux * endOffset;
+  const tipY = to.y - uy * endOffset;
+
+  const px = -uy;
+  const py = ux;
+
+  return {
+    sx,
+    sy,
+    ex,
+    ey,
+    points: `${tipX},${tipY} ${ex + (px * headWidth) / 2},${ey + (py * headWidth) / 2} ${
+      ex - (px * headWidth) / 2
+    },${ey - (py * headWidth) / 2}`,
+  };
+}
+
+export default function BoardStage({
+  chess,
+  orientation,
+  lastMove,
+  selectedSquare,
+  legalTargets,
+  onSelectSquare,
+  onTryMove,
+  topLine,
+  hoveredPvMove,
+  hintMove,
+  analysisEnabled,
+  showArrows,
+  isPracticing,
+  pendingPromotion,
+  onResolvePromotion,
+}) {
+  const boardRef = useRef(null);
+  const dragRef = useRef(null);
+  const [dragGhost, setDragGhost] = useState(null);
+
+  const orderedRanks = orientation === 'w' ? RANKS : [...RANKS].reverse();
+  const orderedFiles = orientation === 'w' ? FILES : [...FILES].reverse();
+  const board = chess.board();
+  const inCheckColor = chess.inCheck() ? chess.turn() : null;
+
+  let checkSq = null;
+  if (inCheckColor) {
+    for (let r = 0; r < 8; r++) {
+      for (let f = 0; f < 8; f++) {
+        const p = board[r][f];
+        if (p && p.type === 'k' && p.color === inCheckColor) {
+          checkSq = FILES[f] + RANKS[r];
+        }
+      }
+    }
+  }
+
+  // Eval bar calculation
+  let whitePct = 50;
+  let evalLabel = '0.0';
+  let whiteWinning = true;
+  if (topLine) {
+    whitePct = scoreToWhitePercent(topLine.scoreType, topLine.scoreValue);
+    evalLabel = formatShortEval(topLine.scoreType, topLine.scoreValue);
+    whiteWinning =
+      topLine.scoreType === 'mate' ? topLine.scoreValue > 0 : topLine.scoreValue >= 0;
+  }
+
+  useEffect(() => {
+    const onPointerMove = (e) => {
+      const d = dragRef.current;
+      if (!d || d.isTargetClick) return;
+      const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+      if (!d.moved && dist > 5) {
+        d.moved = true;
+      }
+      if (d.moved) {
+        setDragGhost({
+          svg: d.svg,
+          size: d.size,
+          x: e.clientX,
+          y: e.clientY,
+          from: d.from,
+        });
+      }
+    };
+
+    const onPointerUp = (e) => {
+      const d = dragRef.current;
+      if (!d) return;
+      dragRef.current = null;
+      setDragGhost(null);
+
+      if (d.isTargetClick) {
+        onSelectSquare(d.from);
+        return;
+      }
+
+      if (d.moved) {
+        const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
+        const targetSq = targetEl?.dataset.square;
+        if (targetSq && targetSq !== d.from) {
+          onTryMove(d.from, targetSq);
+        }
+      } else if (d.wasSelected) {
+        onSelectSquare(null);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [onSelectSquare, onTryMove]);
+
+  const handlePointerDown = (e, sqName) => {
+    if (e.button !== 0 || pendingPromotion) return;
+
+    if (selectedSquare && legalTargets.some((m) => m.to === sqName)) {
+      dragRef.current = {
+        from: sqName,
+        isTargetClick: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        moved: false,
+      };
+      return;
+    }
+
+    const piece = chess.get(sqName);
+    if (!piece || piece.color !== chess.turn()) {
+      onSelectSquare(null);
+      return;
+    }
+
+    const wasSelected = selectedSquare === sqName;
+    onSelectSquare(sqName);
+
+    const sqEl = e.currentTarget;
+    const rect = sqEl.getBoundingClientRect();
+    const key = piece.color + piece.type.toUpperCase();
+
+    dragRef.current = {
+      from: sqName,
+      wasSelected,
+      svg: CHESS_PIECES[key],
+      size: rect.width * 0.88,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+  };
+
+  // Arrows (suppress Stockfish arrows during opening practice so only Hint appears)
+  const arrows = [];
+  if (showArrows && analysisEnabled && !isPracticing && topLine?.firstMove) {
+    arrows.push({
+      key: 'best',
+      geom: buildArrowGeometry(topLine.firstMove.from, topLine.firstMove.to, orientation),
+      color: 'rgba(129, 182, 76, 0.88)',
+      width: 18,
+    });
+  }
+  if (
+    showArrows &&
+    analysisEnabled &&
+    !isPracticing &&
+    hoveredPvMove &&
+    (!topLine?.firstMove ||
+      hoveredPvMove.from !== topLine.firstMove.from ||
+      hoveredPvMove.to !== topLine.firstMove.to)
+  ) {
+    arrows.push({
+      key: 'hover',
+      geom: buildArrowGeometry(hoveredPvMove.from, hoveredPvMove.to, orientation),
+      color: 'rgba(91, 168, 224, 0.78)',
+      width: 14,
+    });
+  }
+  if (hintMove) {
+    arrows.push({
+      key: 'hint',
+      geom: buildArrowGeometry(hintMove.from, hintMove.to, orientation),
+      color: 'rgba(246, 200, 68, 0.92)',
+      width: 16,
+    });
+  }
+
+  return (
+    <main className="board-stage">
+      <div className="board-wrapper">
+        {/* Evaluation Bar */}
+        <div className="eval-bar" title="Evaluation (White perspective)">
+          <div
+            className="eval-fill-top"
+            style={{
+              backgroundColor: orientation === 'w' ? '#383531' : '#f0f0f0',
+              height: orientation === 'w' ? `${100 - whitePct}%` : `${whitePct}%`,
+            }}
+          />
+          <div
+            className="eval-fill-bottom"
+            style={{
+              backgroundColor: orientation === 'w' ? '#f0f0f0' : '#383531',
+            }}
+          />
+          <span
+            className={`eval-score-label ${
+              orientation === 'w'
+                ? whiteWinning
+                  ? 'at-bottom on-light'
+                  : 'at-top on-dark'
+                : whiteWinning
+                ? 'at-top on-light'
+                : 'at-bottom on-dark'
+            }`}
+          >
+            {evalLabel}
+          </span>
+        </div>
+
+        {/* Chessboard */}
+        <div className="board-container">
+          <div className="chessboard" ref={boardRef}>
+            {orderedRanks.map((rank, rowIdx) =>
+              orderedFiles.map((file, colIdx) => {
+                const sqName = file + rank;
+                const fileIdx = FILES.indexOf(file);
+                const rankIdx = RANKS.indexOf(rank);
+                const isLight = (fileIdx + rankIdx) % 2 === 0;
+                const piece = board[rankIdx][fileIdx];
+                const isLast = lastMove.from === sqName || lastMove.to === sqName;
+                const isSelected = selectedSquare === sqName;
+                const isTarget = legalTargets.some((m) => m.to === sqName);
+
+                return (
+                  <div
+                    key={sqName}
+                    data-square={sqName}
+                    className={`square ${isLight ? 'light' : 'dark'} ${
+                      isLast ? 'last-move' : ''
+                    } ${isSelected ? 'selected' : ''} ${
+                      checkSq === sqName ? 'in-check' : ''
+                    }`}
+                    onPointerDown={(e) => handlePointerDown(e, sqName)}
+                  >
+                    {colIdx === 0 && <span className="coord-rank">{rank}</span>}
+                    {rowIdx === 7 && <span className="coord-file">{file}</span>}
+
+                    {piece && (
+                      <div
+                        className={`piece ${
+                          dragGhost?.from === sqName ? 'dragging-origin' : ''
+                        }`}
+                        dangerouslySetInnerHTML={{
+                          __html: CHESS_PIECES[piece.color + piece.type.toUpperCase()],
+                        }}
+                      />
+                    )}
+
+                    {isTarget && (
+                      <div className={piece ? 'legal-ring' : 'legal-dot'} />
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* SVG Arrow Overlay */}
+          <svg className="arrow-overlay" viewBox="0 0 800 800" preserveAspectRatio="none">
+            {arrows.map(
+              (a) =>
+                a.geom && (
+                  <g key={a.key}>
+                    <line
+                      x1={a.geom.sx}
+                      y1={a.geom.sy}
+                      x2={a.geom.ex}
+                      y2={a.geom.ey}
+                      stroke={a.color}
+                      strokeWidth={a.width}
+                      strokeLinecap="round"
+                    />
+                    <polygon points={a.geom.points} fill={a.color} />
+                  </g>
+                )
+            )}
+          </svg>
+
+          {/* Pawn Promotion Picker */}
+          {pendingPromotion && (
+            <div className="promotion-overlay">
+              <div className="promotion-dialog">
+                {['q', 'r', 'b', 'n'].map((p) => (
+                  <button
+                    key={p}
+                    className="promotion-choice"
+                    onClick={() => onResolvePromotion(p)}
+                    dangerouslySetInnerHTML={{
+                      __html: CHESS_PIECES[pendingPromotion.color + p.toUpperCase()],
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Floating Drag Ghost */}
+      {dragGhost && (
+        <div
+          className="drag-ghost"
+          style={{
+            width: `${dragGhost.size}px`,
+            height: `${dragGhost.size}px`,
+            left: `${dragGhost.x}px`,
+            top: `${dragGhost.y}px`,
+          }}
+          dangerouslySetInnerHTML={{ __html: dragGhost.svg }}
+        />
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+apps/web/dist/
+*.exe
+.DS_Store
+Thumbs.db
+stockfish/
