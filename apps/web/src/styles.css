@@ -1613,3 +1613,43 @@ html, body, #root {
 .nav-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
+
+/* Bulb Hint Button on Right Side of Board */
+.board-side-tools {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.board-hint-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #2c2925;
+  border: 1px solid #48433c;
+  color: #f6c844;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.board-hint-btn:hover {
+  background: #3a3630;
+  border-color: #f6c844;
+  transform: translateY(-1px);
+}
+
+.board-hint-btn:active {
+  transform: scale(0.95);
+}
+
+.board-hint-btn svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}

@@ -847,6 +847,8 @@ export default function App() {
         analysisEnabled={analysisEnabled}
         showArrows={showArrows}
         isPracticing={Boolean(practice)}
+        canShowHint={Boolean(practice) && practice.index < practice.sanMoves.length}
+        onPracticeHint={handlePracticeHint}
         pendingPromotion={pendingPromotion}
         onResolvePromotion={handleResolvePromotion}
       />

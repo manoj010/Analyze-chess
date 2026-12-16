@@ -77,13 +77,9 @@ export default function OpeningsPanel({
             <span className={practiceError ? 'error' : ''}>{practiceFeedback}</span>
           </div>
           <div className="practice-actions">
-            {isPracticeDone ? (
+            {isPracticeDone && (
               <button className="mini-btn primary" onClick={onPracticeRestart}>
                 Repractice
-              </button>
-            ) : (
-              <button className="action-btn" onClick={onPracticeHint}>
-                Hint
               </button>
             )}
             <button className="action-btn" onClick={onPracticeExit}>
