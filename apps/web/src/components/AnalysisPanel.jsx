@@ -37,6 +37,9 @@ function renderVariationNodes(tree, startNodeId, currentNodeId, onJumpToNode) {
 
 export default function AnalysisPanel({
   active,
+  playEngineMode,
+  engineChallengeLabel,
+  onSwitchToAnalysis,
   analysisEnabled,
   onToggleAnalysis,
   vsEngine,
@@ -136,8 +139,22 @@ export default function AnalysisPanel({
 
   return (
     <div className={`tab-pane ${active ? 'active' : ''}`}>
-      {/* Engine Bar */}
-      <section className="engine-bar" ref={settingsRef}>
+      {playEngineMode ? (
+        <section className="play-engine-banner">
+          <div className="play-engine-info">
+            <strong>Playing vs Stockfish</strong>
+            <span>Level: {engineChallengeLabel}</span>
+          </div>
+          {isGameOver && (
+            <button className="mini-btn primary" onClick={onSwitchToAnalysis}>
+              Analyze Game
+            </button>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* Engine Bar */}
+          <section className="engine-bar" ref={settingsRef}>
         <label className="switch-label">
           <input
             type="checkbox"
@@ -317,6 +334,8 @@ export default function AnalysisPanel({
           })
         )}
       </section>
+        </>
+      )}
 
       {/* Move Tree */}
       <section className="move-list-container">

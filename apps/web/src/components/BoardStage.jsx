@@ -62,8 +62,11 @@ export default function BoardStage({
   hintMove,
   analysisEnabled,
   showArrows,
+  hideEvalBar,
   isPracticing,
   canShowHint,
+  practiceError,
+  practiceErrorMessage,
   onPracticeHint,
   activeOpeningNotes,
   onDismissNotes,
@@ -235,7 +238,7 @@ export default function BoardStage({
 
   // Arrows (suppress Stockfish arrows during opening practice so only Hint appears)
   const arrows = [];
-  if (showArrows && analysisEnabled && !isPracticing && topLine?.firstMove) {
+  if (showArrows && analysisEnabled && !isPracticing && !hideEvalBar && topLine?.firstMove) {
     arrows.push({
       key: 'best',
       geom: buildArrowGeometry(topLine.firstMove.from, topLine.firstMove.to, orientation),
@@ -247,6 +250,7 @@ export default function BoardStage({
     showArrows &&
     analysisEnabled &&
     !isPracticing &&
+    !hideEvalBar &&
     hoveredPvMove &&
     (!topLine?.firstMove ||
       hoveredPvMove.from !== topLine.firstMove.from ||
@@ -299,35 +303,37 @@ export default function BoardStage({
         )}
 
         <div className="board-wrapper">
-        {/* Evaluation Bar */}
-        <div className="eval-bar" title="Evaluation (White perspective)">
-          <div
-            className="eval-fill-top"
-            style={{
-              backgroundColor: orientation === 'w' ? '#383531' : '#f0f0f0',
-              height: orientation === 'w' ? `${100 - whitePct}%` : `${whitePct}%`,
-            }}
-          />
-          <div
-            className="eval-fill-bottom"
-            style={{
-              backgroundColor: orientation === 'w' ? '#f0f0f0' : '#383531',
-            }}
-          />
-          <span
-            className={`eval-score-label ${
-              orientation === 'w'
-                ? whiteWinning
-                  ? 'at-bottom on-light'
-                  : 'at-top on-dark'
-                : whiteWinning
-                ? 'at-top on-light'
-                : 'at-bottom on-dark'
-            }`}
-          >
-            {evalLabel}
-          </span>
-        </div>
+        {/* Evaluation Bar (hidden in Play with Engine mode) */}
+        {!hideEvalBar && (
+          <div className="eval-bar" title="Evaluation (White perspective)">
+            <div
+              className="eval-fill-top"
+              style={{
+                backgroundColor: orientation === 'w' ? '#383531' : '#f0f0f0',
+                height: orientation === 'w' ? `${100 - whitePct}%` : `${whitePct}%`,
+              }}
+            />
+            <div
+              className="eval-fill-bottom"
+              style={{
+                backgroundColor: orientation === 'w' ? '#f0f0f0' : '#383531',
+              }}
+            />
+            <span
+              className={`eval-score-label ${
+                orientation === 'w'
+                  ? whiteWinning
+                    ? 'at-bottom on-light'
+                    : 'at-top on-dark'
+                  : whiteWinning
+                  ? 'at-top on-light'
+                  : 'at-bottom on-dark'
+              }`}
+            >
+              {evalLabel}
+            </span>
+          </div>
+        )}
 
         {/* Chessboard */}
         <div
@@ -402,6 +408,13 @@ export default function BoardStage({
             )}
           </svg>
 
+          {/* Prominent Wrong-Move Toast in Practice Mode */}
+          {practiceError && practiceErrorMessage && (
+            <div className="board-error-toast" key={practiceErrorMessage}>
+              &#9888; {practiceErrorMessage}
+            </div>
+          )}
+
           {/* Pawn Promotion Picker */}
           {pendingPromotion && (
             <div className="promotion-overlay">
@@ -425,7 +438,7 @@ export default function BoardStage({
         {canShowHint && (
           <div className="board-side-tools">
             <button
-              className="board-hint-btn"
+              className={`board-hint-btn ${practiceError ? 'pulse' : ''}`}
               title="Show Hint"
               onClick={onPracticeHint}
             >

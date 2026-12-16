@@ -49,6 +49,8 @@ export function playChessSound(kind, enabled = true) {
       playTone({ freq: 520, endFreq: 360, duration: 0.11, type: 'sine', gain: 0.15 });
     } else if (kind === 'promote') {
       playTone({ freq: 360, endFreq: 540, duration: 0.11, type: 'triangle', gain: 0.14 });
+    } else if (kind === 'illegal') {
+      playTone({ freq: 150, endFreq: 95, duration: 0.14, type: 'sawtooth', gain: 0.14 });
     } else {
       playTone({ freq: 200, endFreq: 120, duration: 0.065, type: 'triangle', gain: 0.13 });
     }

@@ -1787,3 +1787,109 @@ html, body, #root {
   width: 0;
   min-width: 100%;
 }
+
+/* Prominent Wrong-Move Toast & Hint Pulse */
+@keyframes shakeToast {
+  0%, 100% { transform: translateX(-50%); }
+  20% { transform: translateX(calc(-50% - 6px)); }
+  40% { transform: translateX(calc(-50% + 6px)); }
+  60% { transform: translateX(calc(-50% - 4px)); }
+  80% { transform: translateX(calc(-50% + 4px)); }
+}
+
+.board-error-toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  background: rgba(190, 42, 42, 0.95);
+  color: #fff;
+  border: 1px solid #f59b9b;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  animation: shakeToast 0.35s ease;
+  pointer-events: none;
+}
+
+@keyframes pulseHint {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(246, 200, 68, 0.65); }
+  50% { box-shadow: 0 0 0 8px rgba(246, 200, 68, 0); }
+}
+
+.board-hint-btn.pulse {
+  border-color: #f6c844;
+  animation: pulseHint 1.2s infinite;
+}
+
+/* Challenge Level Picker & Play with Engine Banner */
+.challenge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.challenge-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #312e2a;
+  border: 2px solid var(--border-subtle);
+  border-radius: 8px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.challenge-card:hover {
+  border-color: var(--accent-green);
+  background: #3a3631;
+}
+
+.challenge-card strong {
+  font-size: 13.5px;
+}
+
+.challenge-card span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.back-menu-btn {
+  width: 100%;
+}
+
+.play-engine-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #211f1c;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.play-engine-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.play-engine-info strong {
+  font-size: 13px;
+  color: var(--accent-green);
+}
+
+.play-engine-info span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

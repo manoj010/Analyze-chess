@@ -78,6 +78,8 @@ export default function App() {
 
   const [startMenuVisible, setStartMenuVisible] = useState(true);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [appMode, setAppMode] = useState('analyze'); // 'analyze' | 'openings' | 'play_engine'
+  const [engineChallengeLabel, setEngineChallengeLabel] = useState('Master (Max)');
   const [activeTab, setActiveTab] = useState('analysis');
   const [openingsTabVisible, setOpeningsTabVisible] = useState(false);
 
@@ -252,9 +254,10 @@ export default function App() {
       const expectedSan = p.sanMoves[p.index];
       if (moveObj.san !== expectedSan) {
         setPracticeFeedback(
-          `Not quite — expected ${expectedSan} (click Hint for help)`
+          `Not quite — expected ${expectedSan} (click the yellow bulb for Hint)`
         );
         setPracticeError(true);
+        playChessSound('illegal', soundEnabledRef.current);
         setSelectedSquare(null);
 
         const key = getOpeningKey(p.opening);
@@ -592,6 +595,7 @@ export default function App() {
 
   const tryMove = useCallback(
     (fromSq, toSq) => {
+      if (appMode === 'play_engine' && chess.turn() !== orientation) return false;
       const candidates = chess
         .moves({ square: fromSq, verbose: true })
         .filter((m) => m.to === toSq);
@@ -603,12 +607,16 @@ export default function App() {
       }
       return executeMove(fromSq, toSq);
     },
-    [chess, executeMove]
+    [chess, executeMove, appMode, orientation]
   );
 
   const handleSelectSquare = useCallback(
     (sqName) => {
       if (!sqName) {
+        setSelectedSquare(null);
+        return;
+      }
+      if (appMode === 'play_engine' && chess.turn() !== orientation) {
         setSelectedSquare(null);
         return;
       }
@@ -625,7 +633,7 @@ export default function App() {
         setSelectedSquare(null);
       }
     },
-    [chess, selectedSquare, legalTargets, tryMove]
+    [chess, selectedSquare, legalTargets, tryMove, appMode, orientation]
   );
 
   const handleResolvePromotion = (pieceChar) => {
@@ -864,8 +872,11 @@ export default function App() {
         hintMove={practice?.hintMove || null}
         analysisEnabled={analysisEnabled}
         showArrows={showArrows}
+        hideEvalBar={appMode === 'play_engine'}
         isPracticing={Boolean(practice)}
         canShowHint={Boolean(practice) && practice.index < practice.sanMoves.length}
+        practiceError={practiceError}
+        practiceErrorMessage={practiceError ? practiceFeedback : ''}
         onPracticeHint={handlePracticeHint}
         activeOpeningNotes={activeOpeningNotes}
         onDismissNotes={() => setActiveOpeningNotes(null)}
@@ -881,7 +892,8 @@ export default function App() {
                 className={`tab-btn ${activeTab === 'analysis' ? 'active' : ''}`}
                 onClick={() => setActiveTab('analysis')}
               >
-                <img className="app-logo" src="./assets/logo.svg" alt="" /> Analysis
+                <img className="app-logo" src="./assets/logo.svg" alt="" />{' '}
+                {appMode === 'play_engine' ? 'Moves' : 'Analysis'}
               </button>
               {openingsTabVisible && (
                 <button
@@ -943,6 +955,13 @@ export default function App() {
 
         <AnalysisPanel
           active={activeTab === 'analysis'}
+          playEngineMode={appMode === 'play_engine'}
+          engineChallengeLabel={engineChallengeLabel}
+          onSwitchToAnalysis={() => {
+            setAppMode('analyze');
+            setVsEngine(false);
+            setAnalysisEnabled(true);
+          }}
           analysisEnabled={analysisEnabled}
           onToggleAnalysis={setAnalysisEnabled}
           vsEngine={vsEngine}
@@ -1059,12 +1078,29 @@ export default function App() {
         onSelectSide={setOrientation}
         onStartAnalyze={() => {
           setStartMenuVisible(false);
+          setAppMode('analyze');
+          setVsEngine(false);
+          setAnalysisEnabled(true);
+          setOpeningsTabVisible(false);
+          setActiveTab('analysis');
+          resetGame(orientation);
+        }}
+        onStartPlayEngine={(lvl) => {
+          setStartMenuVisible(false);
+          setAppMode('play_engine');
+          setEngineChallengeLabel(`${lvl.label} (${lvl.rating})`);
+          setSkillLevel(lvl.skill);
+          setVsEngine(true);
+          setAnalysisEnabled(false);
           setOpeningsTabVisible(false);
           setActiveTab('analysis');
           resetGame(orientation);
         }}
         onStartOpenings={() => {
           setStartMenuVisible(false);
+          setAppMode('openings');
+          setVsEngine(false);
+          setAnalysisEnabled(true);
           setOpeningsTabVisible(true);
           setActiveTab('openings');
           resetGame(orientation);
