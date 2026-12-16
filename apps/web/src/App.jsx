@@ -977,7 +977,9 @@ export default function App() {
             title="First move (Home)"
             onClick={() => jumpToNode(tree.rootId)}
           >
-            |&lt;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6h2v12H6V6zm3.5 6l8.5 6V6l-8.5 6z" fill="currentColor" />
+            </svg>
           </button>
           <button
             className="nav-btn"
@@ -985,7 +987,9 @@ export default function App() {
             title="Previous move (Left Arrow)"
             onClick={() => currentNode.parentId && jumpToNode(currentNode.parentId)}
           >
-            &lt;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" fill="currentColor" />
+            </svg>
           </button>
           <button
             className="nav-btn"
@@ -993,7 +997,9 @@ export default function App() {
             title="Next move (Right Arrow)"
             onClick={() => nextMainId && jumpToNode(nextMainId)}
           >
-            &gt;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z" fill="currentColor" />
+            </svg>
           </button>
           <button
             className="nav-btn"
@@ -1001,14 +1007,21 @@ export default function App() {
             title="Last move (End)"
             onClick={() => jumpToNode(lastMainId)}
           >
-            &gt;|
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor" />
+            </svg>
           </button>
           <button
             className="nav-btn nav-flip"
             title="Flip board (F)"
             onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
           >
-            &#8645;
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M7 7V3L2 8l5 5V9h7V7H7zm10 4v4h-7v2h7v4l5-5-5-5z"
+                fill="currentColor"
+              />
+            </svg>
           </button>
         </footer>
       </aside>
