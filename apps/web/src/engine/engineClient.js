@@ -20,7 +20,7 @@ export function createEngineClient({ onReady, onInfo, onError }) {
     };
   }
 
-  // Browser Web Worker (Stockfish 19 WASM)
+  // Browser Web Worker (Stockfish 19 WASM: multi-threaded when crossOriginIsolated, else single-threaded)
   let worker = null;
   let engineReady = false;
   let isSearching = false;
@@ -28,6 +28,15 @@ export function createEngineClient({ onReady, onInfo, onError }) {
   let activeFenTurn = 'w';
   let currentMultiPV = 3;
   let pendingRequest = null;
+
+  const supportsThreads =
+    typeof SharedArrayBuffer !== 'undefined' && globalThis.crossOriginIsolated === true;
+  const workerPath = supportsThreads
+    ? './engine/stockfish-19-lite.js'
+    : './engine/stockfish-19-lite-single.js';
+  const webThreads = supportsThreads
+    ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
+    : 1;
 
   const sendCmd = (cmd) => {
     if (worker) worker.postMessage(cmd);
@@ -53,13 +62,16 @@ export function createEngineClient({ onReady, onInfo, onError }) {
   };
 
   try {
-    worker = new Worker('./engine/stockfish-19-lite-single.js');
+    worker = new Worker(workerPath);
 
     worker.onmessage = (e) => {
       const line = typeof e.data === 'string' ? e.data.trim() : '';
       if (!line) return;
 
       if (line === 'uciok') {
+        if (supportsThreads && webThreads > 1) {
+          sendCmd(`setoption name Threads value ${webThreads}`);
+        }
         sendCmd(`setoption name MultiPV value ${currentMultiPV}`);
         sendCmd('isready');
         return;
@@ -105,7 +117,7 @@ export function createEngineClient({ onReady, onInfo, onError }) {
 
   return {
     isNativeAvailable: false,
-    label: 'Stockfish 19 Web',
+    label: supportsThreads ? `Stockfish 19 Web (${webThreads}T)` : 'Stockfish 19 Web',
     analyze: (payload) => {
       const req = {
         fen: payload.fen,

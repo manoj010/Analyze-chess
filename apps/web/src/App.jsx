@@ -8,11 +8,23 @@ import {
   posKeyFromFen,
 } from '@shared/openings.js';
 import { createEngineClient } from './engine/engineClient.js';
+import { playChessSound } from './utils/sounds.js';
 import {
   getOpeningKey,
   loadCompletedOpenings,
   saveCompletedOpenings,
 } from './storage/progressStorage.js';
+
+const PREFS_KEY = 'analyze_chess_prefs_v1';
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 import BoardStage from './components/BoardStage.jsx';
 import AnalysisPanel from './components/AnalysisPanel.jsx';
 import OpeningsPanel from './components/OpeningsPanel.jsx';
@@ -33,6 +45,24 @@ export default function App() {
   const [startMenuVisible, setStartMenuVisible] = useState(true);
   const [activeTab, setActiveTab] = useState('analysis');
   const [openingsTabVisible, setOpeningsTabVisible] = useState(false);
+
+  // User Preferences (theme + sound)
+  const initialPrefs = useMemo(() => loadPrefs(), []);
+  const [boardTheme, setBoardTheme] = useState(initialPrefs.boardTheme || 'icy');
+  const [soundEnabled, setSoundEnabled] = useState(
+    initialPrefs.soundEnabled !== undefined ? initialPrefs.soundEnabled : true
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({ boardTheme, soundEnabled })
+      );
+    } catch {
+      // ignore
+    }
+  }, [boardTheme, soundEnabled]);
 
   // Engine state
   const [analysisEnabled, setAnalysisEnabled] = useState(true);
@@ -301,10 +331,22 @@ export default function App() {
         setPly(nextHistory.length - 1);
       }
 
+      if (c.inCheck()) {
+        playChessSound('check', soundEnabled);
+      } else if (moveObj.promotion) {
+        playChessSound('promote', soundEnabled);
+      } else if (moveObj.flags.includes('k') || moveObj.flags.includes('q')) {
+        playChessSound('castle', soundEnabled);
+      } else if (moveObj.captured) {
+        playChessSound('capture', soundEnabled);
+      } else {
+        playChessSound('move', soundEnabled);
+      }
+
       setSelectedSquare(null);
       return true;
     },
-    []
+    [soundEnabled]
   );
 
   // Auto-play opponent's book move in Practice Mode
@@ -510,7 +552,7 @@ export default function App() {
   else if (chess.isGameOver()) engineStatusText = `Game Over | ${engineLabel}`;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={boardTheme}>
       <BoardStage
         chess={chess}
         orientation={orientation}
@@ -603,6 +645,10 @@ export default function App() {
           onChangeMultiPV={setMultiPV}
           showArrows={showArrows}
           onToggleArrows={setShowArrows}
+          boardTheme={boardTheme}
+          onChangeBoardTheme={setBoardTheme}
+          soundEnabled={soundEnabled}
+          onToggleSound={setSoundEnabled}
           pvLines={pvLines}
           onHoverPvMove={setHoveredPvMove}
           onPlayMove={(f, t, p) => executeMove(f, t, p)}

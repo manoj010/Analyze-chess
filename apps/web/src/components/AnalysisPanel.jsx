@@ -12,6 +12,10 @@ export default function AnalysisPanel({
   onChangeMultiPV,
   showArrows,
   onToggleArrows,
+  boardTheme,
+  onChangeBoardTheme,
+  soundEnabled,
+  onToggleSound,
   pvLines,
   onHoverPvMove,
   onPlayMove,
@@ -122,6 +126,18 @@ export default function AnalysisPanel({
               />
             </div>
             <div className="setting-row">
+              <label htmlFor="select-theme">Board Theme</label>
+              <select
+                id="select-theme"
+                value={boardTheme}
+                onChange={(e) => onChangeBoardTheme(e.target.value)}
+              >
+                <option value="icy">Icy Blue</option>
+                <option value="wood">Classic Wood</option>
+                <option value="green">Green</option>
+              </select>
+            </div>
+            <div className="setting-row">
               <label className="checkbox-row">
                 <input
                   type="checkbox"
@@ -129,6 +145,16 @@ export default function AnalysisPanel({
                   onChange={(e) => onToggleArrows(e.target.checked)}
                 />
                 <span>Show best-move arrow</span>
+              </label>
+            </div>
+            <div className="setting-row">
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={soundEnabled}
+                  onChange={(e) => onToggleSound(e.target.checked)}
+                />
+                <span>Sound effects</span>
               </label>
             </div>
           </div>

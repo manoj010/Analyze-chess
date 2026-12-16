@@ -68,7 +68,17 @@ export default function BoardStage({
 }) {
   const boardRef = useRef(null);
   const dragRef = useRef(null);
+  const rightDragRef = useRef(null);
   const [dragGhost, setDragGhost] = useState(null);
+  const [userHighlights, setUserHighlights] = useState(() => new Set());
+  const [userArrows, setUserArrows] = useState([]);
+
+  // Clear custom user drawings when position changes
+  const curFen = chess.fen();
+  useEffect(() => {
+    setUserHighlights(new Set());
+    setUserArrows([]);
+  }, [curFen]);
 
   const orderedRanks = orientation === 'w' ? RANKS : [...RANKS].reverse();
   const orderedFiles = orientation === 'w' ? FILES : [...FILES].reverse();
@@ -118,6 +128,32 @@ export default function BoardStage({
     };
 
     const onPointerUp = (e) => {
+      if (e.button === 2 && rightDragRef.current) {
+        const startSq = rightDragRef.current;
+        rightDragRef.current = null;
+        const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
+        const targetSq = targetEl?.dataset.square;
+        if (!targetSq) return;
+
+        if (targetSq === startSq) {
+          setUserHighlights((prev) => {
+            const next = new Set(prev);
+            if (next.has(targetSq)) next.delete(targetSq);
+            else next.add(targetSq);
+            return next;
+          });
+        } else {
+          setUserArrows((prev) => {
+            const exists = prev.some((a) => a.from === startSq && a.to === targetSq);
+            if (exists) {
+              return prev.filter((a) => !(a.from === startSq && a.to === targetSq));
+            }
+            return [...prev, { from: startSq, to: targetSq }];
+          });
+        }
+        return;
+      }
+
       const d = dragRef.current;
       if (!d) return;
       dragRef.current = null;
@@ -148,7 +184,15 @@ export default function BoardStage({
   }, [onSelectSquare, onTryMove]);
 
   const handlePointerDown = (e, sqName) => {
+    if (e.button === 2) {
+      rightDragRef.current = sqName;
+      return;
+    }
     if (e.button !== 0 || pendingPromotion) return;
+
+    // Left-click clears custom user drawings
+    if (userHighlights.size > 0) setUserHighlights(new Set());
+    if (userArrows.length > 0) setUserArrows([]);
 
     if (selectedSquare && legalTargets.some((m) => m.to === sqName)) {
       dragRef.current = {
@@ -219,6 +263,14 @@ export default function BoardStage({
       width: 16,
     });
   }
+  for (const ua of userArrows) {
+    arrows.push({
+      key: `user-${ua.from}-${ua.to}`,
+      geom: buildArrowGeometry(ua.from, ua.to, orientation),
+      color: 'rgba(235, 132, 46, 0.85)',
+      width: 16,
+    });
+  }
 
   return (
     <main className="board-stage">
@@ -254,7 +306,10 @@ export default function BoardStage({
         </div>
 
         {/* Chessboard */}
-        <div className="board-container">
+        <div
+          className="board-container"
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <div className="chessboard" ref={boardRef}>
             {orderedRanks.map((rank, rowIdx) =>
               orderedFiles.map((file, colIdx) => {
@@ -265,6 +320,7 @@ export default function BoardStage({
                 const piece = board[rankIdx][fileIdx];
                 const isLast = lastMove.from === sqName || lastMove.to === sqName;
                 const isSelected = selectedSquare === sqName;
+                const isUserHighlight = userHighlights.has(sqName);
                 const isTarget = legalTargets.some((m) => m.to === sqName);
 
                 return (
@@ -274,8 +330,8 @@ export default function BoardStage({
                     className={`square ${isLight ? 'light' : 'dark'} ${
                       isLast ? 'last-move' : ''
                     } ${isSelected ? 'selected' : ''} ${
-                      checkSq === sqName ? 'in-check' : ''
-                    }`}
+                      isUserHighlight ? 'user-highlight' : ''
+                    } ${checkSq === sqName ? 'in-check' : ''}`}
                     onPointerDown={(e) => handlePointerDown(e, sqName)}
                   >
                     {colIdx === 0 && <span className="coord-rank">{rank}</span>}

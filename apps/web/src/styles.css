@@ -1204,3 +1204,103 @@ html, body, #root {
 .mini-btn.repractice:hover {
   background: rgba(91, 168, 224, 0.28);
 }
+
+/* Board Themes */
+.app-shell[data-theme="wood"] {
+  --sq-light: #f0d9b5;
+  --sq-dark: #b58863;
+}
+
+.app-shell[data-theme="wood"] .square.light .coord-rank,
+.app-shell[data-theme="wood"] .square.light .coord-file {
+  color: #8c6239;
+}
+
+.app-shell[data-theme="wood"] .square.dark .coord-rank,
+.app-shell[data-theme="wood"] .square.dark .coord-file {
+  color: #f8ead2;
+}
+
+.app-shell[data-theme="green"] {
+  --sq-light: #eeeed2;
+  --sq-dark: #769656;
+}
+
+.app-shell[data-theme="green"] .square.light .coord-rank,
+.app-shell[data-theme="green"] .square.light .coord-file {
+  color: #5b773d;
+}
+
+.app-shell[data-theme="green"] .square.dark .coord-rank,
+.app-shell[data-theme="green"] .square.dark .coord-file {
+  color: #f4f6e2;
+}
+
+/* Custom Right-Click Square Highlight */
+.square.user-highlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(235, 97, 80, 0.52);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Settings Select */
+.setting-row select {
+  background: #1b1a18;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+/* Responsive / Mobile Layout (< 900px) */
+@media (max-width: 900px) {
+  html, body, #root {
+    overflow-y: auto;
+    height: auto;
+    min-height: 100%;
+  }
+
+  .app-shell {
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .board-stage {
+    padding: 10px;
+    flex: none;
+  }
+
+  .board-wrapper {
+    height: auto;
+    max-height: none;
+    gap: 8px;
+  }
+
+  .eval-bar {
+    width: 22px;
+    height: min(calc(100vw - 52px), 520px);
+  }
+
+  .board-container {
+    width: min(calc(100vw - 52px), 520px);
+    height: min(calc(100vw - 52px), 520px);
+    max-width: 520px;
+  }
+
+  .analysis-panel {
+    width: 100%;
+    height: auto;
+    min-height: 440px;
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .modal-menu {
+    width: min(92vw, 440px);
+  }
+}
