@@ -46,6 +46,8 @@ function createInitialTree(startFen) {
   return createRootTree(fresh.fen());
 }
 
+const DEFAULT_START_FEN = new Chess().fen();
+
 function scoreToWhiteCp(scoreType, scoreValue) {
   if (scoreType === 'mate') {
     return scoreValue > 0 ? 1500 : -1500;
@@ -185,7 +187,10 @@ export default function App() {
       const engineTurnToMove =
         vsEngineRef.current && !practiceRef.current && c.turn() !== orientationRef.current;
 
-      if (!analysisEnabledRef.current && !engineTurnToMove) {
+      const isFreshBoard =
+        curNode.ply === 0 && targetFen === DEFAULT_START_FEN && !engineTurnToMove;
+
+      if ((!analysisEnabledRef.current && !engineTurnToMove) || isFreshBoard) {
         engineRef.current.stop();
         return;
       }
@@ -829,7 +834,9 @@ export default function App() {
   let engineStatusText = `depth=${currentDepth} | ${engineLabel}`;
   if (engineError) engineStatusText = `Engine error: ${engineError}`;
   else if (!analysisEnabled && !vsEngine) engineStatusText = `Paused | ${engineLabel}`;
-  else if (chess.isGameOver()) engineStatusText = `Game Over | ${engineLabel}`;
+  else if (currentNode.ply === 0 && currentNode.fen === DEFAULT_START_FEN && !vsEngine) {
+    engineStatusText = `Ready | ${engineLabel}`;
+  } else if (chess.isGameOver()) engineStatusText = `Game Over | ${engineLabel}`;
 
   return (
     <div className="app-shell" data-theme={boardTheme}>
@@ -954,6 +961,7 @@ export default function App() {
           isGameOver={chess.isGameOver()}
           isCheckmate={chess.isCheckmate()}
           isDraw={chess.isDraw()}
+          isFreshBoard={currentNode.ply === 0 && currentNode.fen === DEFAULT_START_FEN && !vsEngine}
         />
 
         <OpeningsPanel

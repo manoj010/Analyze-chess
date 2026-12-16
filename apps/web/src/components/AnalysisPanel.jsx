@@ -66,6 +66,7 @@ export default function AnalysisPanel({
   isGameOver,
   isCheckmate,
   isDraw,
+  isFreshBoard,
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedPv, setExpandedPv] = useState(() => new Set());
@@ -275,7 +276,9 @@ export default function AnalysisPanel({
           <div className="pv-empty">Analysis paused</div>
         ) : pvEntries.length === 0 ? (
           <div className="pv-empty">
-            {isCheckmate
+            {isFreshBoard
+              ? 'Make a move to start analysis'
+              : isCheckmate
               ? 'Checkmate'
               : isDraw
               ? 'Draw'
