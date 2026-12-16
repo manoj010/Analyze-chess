@@ -857,21 +857,31 @@ export default function App() {
 
       <aside className="analysis-panel">
         <header className="panel-header">
-          <div className="panel-tabs">
-            <button
-              className={`tab-btn ${activeTab === 'analysis' ? 'active' : ''}`}
-              onClick={() => setActiveTab('analysis')}
-            >
-              <img className="app-logo" src="./assets/logo.svg" alt="" /> Analysis
-            </button>
-            {openingsTabVisible && (
+          <div className="panel-header-top">
+            <div className="panel-tabs">
               <button
-                className={`tab-btn ${activeTab === 'openings' ? 'active' : ''}`}
-                onClick={() => setActiveTab('openings')}
+                className={`tab-btn ${activeTab === 'analysis' ? 'active' : ''}`}
+                onClick={() => setActiveTab('analysis')}
               >
-                <span>&#128214;</span> Openings
+                <img className="app-logo" src="./assets/logo.svg" alt="" /> Analysis
               </button>
-            )}
+              {openingsTabVisible && (
+                <button
+                  className={`tab-btn ${activeTab === 'openings' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('openings')}
+                >
+                  <span>&#128214;</span> Openings
+                </button>
+              )}
+            </div>
+
+            <button
+              className="action-btn menu-btn"
+              title="Open starting menu"
+              onClick={() => setStartMenuVisible(true)}
+            >
+              &#9776; Menu
+            </button>
           </div>
 
           <div className="header-actions">
@@ -880,28 +890,21 @@ export default function App() {
                 className={`side-btn ${orientation === 'w' ? 'active' : ''}`}
                 onClick={() => setOrientation('w')}
               >
-                White
+                <span className="side-dot white" /> White
               </button>
               <button
                 className={`side-btn ${orientation === 'b' ? 'active' : ''}`}
                 onClick={() => setOrientation('b')}
               >
-                Black
+                <span className="side-dot black" /> Black
               </button>
             </div>
             <button
-              className="action-btn"
+              className="action-btn new-game-btn"
               title="Reset to starting position"
               onClick={() => resetGame(orientation)}
             >
-              New
-            </button>
-            <button
-              className="action-btn"
-              title="Open starting menu"
-              onClick={() => setStartMenuVisible(true)}
-            >
-              Menu
+              &#8634; New Game
             </button>
           </div>
         </header>
