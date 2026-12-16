@@ -803,7 +803,10 @@ export default function App() {
   } else if (chess.inCheck()) {
     positionStatus = 'Check!';
   } else if (currentNode.ply === 0) {
-    positionStatus = 'Starting Position';
+    positionStatus =
+      activeTab === 'openings'
+        ? 'Pick an opening to Load or Practice'
+        : 'Ready — make a move';
   }
 
   const detectedOpening = useMemo(
@@ -906,9 +909,11 @@ export default function App() {
               <span className="opening-badge">{detectedOpening.name}</span>
             )}
           </div>
-          <span className="turn-pill">
-            {chess.turn() === 'w' ? 'White to move' : 'Black to move'}
-          </span>
+          {(currentNode.ply > 0 || activeTab === 'analysis') && (
+            <span className="turn-pill">
+              {chess.turn() === 'w' ? "White's turn" : "Black's turn"}
+            </span>
+          )}
         </section>
 
         <AnalysisPanel

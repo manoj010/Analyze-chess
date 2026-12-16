@@ -22,7 +22,9 @@ export default function OpeningsPanel({
   onPracticeExit,
 }) {
   const [query, setQuery] = useState('');
-  const [progressFilter, setProgressFilter] = useState('POPULAR'); // 'POPULAR' | 'ALL' | 'TODO' | 'DONE'
+  const [progressFilter, setProgressFilter] = useState('POPULAR'); // 'POPULAR' | 'ALL' | 'DONE'
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 50;
 
   const completedCount = useMemo(
     () =>
@@ -30,9 +32,8 @@ export default function OpeningsPanel({
     [completedOpenings]
   );
 
-  const filteredOpenings = useMemo(() => {
+  const allFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    // If user types a search query while on POPULAR, search across allOpenings if needed, or filter current list
     const source = progressFilter === 'POPULAR' && !q ? popularOpenings : allOpenings;
     if (source === allOpenings && !ecoLoaded) return [];
 
@@ -41,10 +42,8 @@ export default function OpeningsPanel({
       const stats = completedOpenings?.[getOpeningKey(item)];
       const isDone = Boolean(stats?.completedAt);
       if (progressFilter === 'DONE' && !isDone) continue;
-      if (progressFilter === 'TODO' && isDone) continue;
       if (q && !item.searchText.includes(q)) continue;
       out.push(item);
-      if (out.length >= 80) break;
     }
 
     // Spaced-repetition sort: surface openings with mistakes first
@@ -58,6 +57,10 @@ export default function OpeningsPanel({
     }
     return out;
   }, [ecoLoaded, allOpenings, popularOpenings, query, progressFilter, completedOpenings]);
+
+  const totalPages = Math.max(1, Math.ceil(allFiltered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = allFiltered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
   const isPracticeDone =
     Boolean(practice) && practice.index >= practice.sanMoves.length;
@@ -131,31 +134,37 @@ export default function OpeningsPanel({
         <input
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+          }}
           placeholder="Search 12,000+ openings (e.g. Sicilian, Italian)..."
         />
         <div className="eco-filters">
           <button
             className={`eco-btn ${progressFilter === 'POPULAR' ? 'active' : ''}`}
-            onClick={() => setProgressFilter('POPULAR')}
+            onClick={() => {
+              setProgressFilter('POPULAR');
+              setPage(0);
+            }}
           >
             Popular
           </button>
           <button
             className={`eco-btn ${progressFilter === 'ALL' ? 'active' : ''}`}
-            onClick={() => setProgressFilter('ALL')}
+            onClick={() => {
+              setProgressFilter('ALL');
+              setPage(0);
+            }}
           >
-            All
-          </button>
-          <button
-            className={`eco-btn ${progressFilter === 'TODO' ? 'active' : ''}`}
-            onClick={() => setProgressFilter('TODO')}
-          >
-            To Do
+            All {ecoLoaded ? `(${allOpenings.length})` : ''}
           </button>
           <button
             className={`eco-btn ${progressFilter === 'DONE' ? 'active' : ''}`}
-            onClick={() => setProgressFilter('DONE')}
+            onClick={() => {
+              setProgressFilter('DONE');
+              setPage(0);
+            }}
           >
             Done ({completedCount})
           </button>
@@ -168,10 +177,10 @@ export default function OpeningsPanel({
           <div className="pv-empty">Failed to load openings: {ecoError}</div>
         ) : !ecoLoaded && progressFilter !== 'POPULAR' ? (
           <div className="pv-empty">Loading openings...</div>
-        ) : filteredOpenings.length === 0 ? (
+        ) : pageItems.length === 0 ? (
           <div className="pv-empty">No openings match your filter</div>
         ) : (
-          filteredOpenings.map((item, idx) => {
+          pageItems.map((item, idx) => {
             const stats = completedOpenings?.[getOpeningKey(item)];
             const isDone = Boolean(stats?.completedAt);
             const mistakes = stats?.mistakes || 0;
@@ -210,6 +219,29 @@ export default function OpeningsPanel({
           })
         )}
       </section>
+
+      {/* Pagination Bar */}
+      {allFiltered.length > PAGE_SIZE && (
+        <div className="pagination-bar">
+          <button
+            className="mini-btn"
+            disabled={safePage === 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+          >
+            &lt; Prev
+          </button>
+          <span className="pagination-info">
+            Page {safePage + 1} / {totalPages}
+          </span>
+          <button
+            className="mini-btn"
+            disabled={safePage >= totalPages - 1}
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+          >
+            Next &gt;
+          </button>
+        </div>
+      )}
     </div>
   );
 }
