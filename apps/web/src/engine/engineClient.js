@@ -1,5 +1,8 @@
-// Engine adapter: uses Electron's native Stockfish 19 IPC when available,
-// or falls back cleanly when running as a standalone React web app.
+// Engine adapter:
+// - Electron Desktop: native Stockfish 19 binary via IPC
+// - React Web (Vercel / Browser): Stockfish 19 lite-single WASM Web Worker
+
+import { parseUciInfoLine } from '@shared/uci.js';
 
 export function createEngineClient({ onReady, onInfo, onError }) {
   const isElectron = typeof window !== 'undefined' && Boolean(window.stockfishAPI);
@@ -17,12 +20,117 @@ export function createEngineClient({ onReady, onInfo, onError }) {
     };
   }
 
-  // Standalone browser mode
-  setTimeout(() => onReady({ name: 'Web Mode' }), 0);
+  // Browser Web Worker (Stockfish 19 WASM)
+  let worker = null;
+  let engineReady = false;
+  let isSearching = false;
+  let activeSearchId = 0;
+  let activeFenTurn = 'w';
+  let currentMultiPV = 3;
+  let pendingRequest = null;
+
+  const sendCmd = (cmd) => {
+    if (worker) worker.postMessage(cmd);
+  };
+
+  const dispatchSearch = (req) => {
+    if (!worker || !engineReady) {
+      pendingRequest = req;
+      return;
+    }
+    if (req.multiPV && req.multiPV !== currentMultiPV) {
+      currentMultiPV = req.multiPV;
+      sendCmd(`setoption name MultiPV value ${currentMultiPV}`);
+    }
+    activeSearchId = req.searchId;
+    const fenParts = req.fen.split(' ');
+    activeFenTurn = fenParts[1] === 'b' ? 'b' : 'w';
+    isSearching = true;
+
+    sendCmd(`position fen ${req.fen}`);
+    const depth = Math.max(1, Math.min(24, Number(req.depth) || 18));
+    sendCmd(`go depth ${depth}`);
+  };
+
+  try {
+    worker = new Worker('./engine/stockfish-19-lite-single.js');
+
+    worker.onmessage = (e) => {
+      const line = typeof e.data === 'string' ? e.data.trim() : '';
+      if (!line) return;
+
+      if (line === 'uciok') {
+        sendCmd(`setoption name MultiPV value ${currentMultiPV}`);
+        sendCmd('isready');
+        return;
+      }
+
+      if (line === 'readyok') {
+        engineReady = true;
+        onReady({ name: 'Stockfish 19 Web' });
+        if (pendingRequest) {
+          const req = pendingRequest;
+          pendingRequest = null;
+          dispatchSearch(req);
+        }
+        return;
+      }
+
+      if (line.startsWith('bestmove')) {
+        isSearching = false;
+        if (pendingRequest) {
+          const req = pendingRequest;
+          pendingRequest = null;
+          dispatchSearch(req);
+        }
+        return;
+      }
+
+      if (line.startsWith('info ') && isSearching) {
+        const parsed = parseUciInfoLine(line, activeFenTurn);
+        if (parsed) {
+          onInfo({ searchId: activeSearchId, ...parsed });
+        }
+      }
+    };
+
+    worker.onerror = (err) => {
+      onError(err.message || 'Web Stockfish worker failed to load');
+    };
+
+    sendCmd('uci');
+  } catch (err) {
+    onError(err.message || 'Web Worker unavailable');
+  }
+
   return {
     isNativeAvailable: false,
-    label: 'Web Mode (Desktop for Stockfish 19)',
-    analyze: () => Promise.resolve({ webOnly: true }),
-    stop: () => Promise.resolve({ stopped: true }),
+    label: 'Stockfish 19 Web',
+    analyze: (payload) => {
+      const req = {
+        fen: payload.fen,
+        depth: payload.depth ?? 18,
+        multiPV: payload.multiPV ?? 3,
+        searchId: payload.searchId,
+      };
+      if (!engineReady) {
+        pendingRequest = req;
+        return Promise.resolve({ queued: true });
+      }
+      if (isSearching) {
+        pendingRequest = req;
+        sendCmd('stop');
+        return Promise.resolve({ queued: true });
+      }
+      dispatchSearch(req);
+      return Promise.resolve({ started: true });
+    },
+    stop: () => {
+      pendingRequest = null;
+      if (isSearching) {
+        sendCmd('stop');
+      }
+      return Promise.resolve({ stopped: true });
+    },
   };
 }
