@@ -194,6 +194,9 @@ export default function App() {
 
       if (!engineRef.current) return;
 
+      const isActivelyDrilling =
+        Boolean(practiceRef.current) &&
+        practiceRef.current.index < practiceRef.current.sanMoves.length;
       const isAtLatest = !getNextMainNodeId(treeRef.current, curNode.id);
       const engineTurnToMove =
         vsEngineRef.current &&
