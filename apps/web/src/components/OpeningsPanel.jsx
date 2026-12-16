@@ -16,6 +16,8 @@ export default function OpeningsPanel({
   practiceFeedback,
   practiceError,
   completedOpenings,
+  vsEngine,
+  onToggleVsEngine,
   onPracticeHint,
   onPracticeRestart,
   onPracticeExit,
@@ -77,9 +79,18 @@ export default function OpeningsPanel({
           </div>
           <div className="practice-actions">
             {isPracticeDone && (
-              <button className="mini-btn primary" onClick={onPracticeRestart}>
-                Repractice
-              </button>
+              <>
+                <button
+                  className={`mini-btn ${vsEngine ? 'primary' : ''}`}
+                  title="Continue playing against Stockfish"
+                  onClick={() => onToggleVsEngine(!vsEngine)}
+                >
+                  {vsEngine ? 'vs Engine: ON' : 'vs Engine'}
+                </button>
+                <button className="mini-btn primary" onClick={onPracticeRestart}>
+                  Repractice
+                </button>
+              </>
             )}
             <button className="action-btn" onClick={onPracticeExit}>
               Exit

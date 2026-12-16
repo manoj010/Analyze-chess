@@ -1775,3 +1775,15 @@ html, body, #root {
 .new-game-btn {
   white-space: nowrap;
 }
+
+/* Board Column & Top-Aligned Full-Width Ideas Card */
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-notes-card {
+  width: 0;
+  min-width: 100%;
+}

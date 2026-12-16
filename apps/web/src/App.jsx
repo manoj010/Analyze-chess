@@ -184,8 +184,12 @@ export default function App() {
 
       if (!engineRef.current) return;
 
+      const isActivelyDrilling =
+        Boolean(practiceRef.current) &&
+        practiceRef.current.index < practiceRef.current.sanMoves.length;
+
       const engineTurnToMove =
-        vsEngineRef.current && !practiceRef.current && c.turn() !== orientationRef.current;
+        vsEngineRef.current && !isActivelyDrilling && c.turn() !== orientationRef.current;
 
       const isFreshBoard =
         curNode.ply === 0 && targetFen === DEFAULT_START_FEN && !engineTurnToMove;
@@ -405,9 +409,12 @@ export default function App() {
         }
 
         // Handle Play vs Stockfish auto-reply
+        const isActivelyDrilling =
+          Boolean(practiceRef.current) &&
+          practiceRef.current.index < practiceRef.current.sanMoves.length;
         if (
           vsEngineRef.current &&
-          !practiceRef.current &&
+          !isActivelyDrilling &&
           data.searchId === searchIdRef.current &&
           data.bestmove &&
           data.bestmove !== '(none)'
@@ -528,7 +535,11 @@ export default function App() {
   useEffect(() => {
     if (!practice) return;
     if (practice.index >= practice.sanMoves.length) {
-      setPracticeFeedback('Opening complete! Saved to your progress.');
+      setPracticeFeedback(
+        vsEngine
+          ? 'Opening complete! Continue playing vs Stockfish.'
+          : 'Opening complete! Continue playing or toggle vs Engine.'
+      );
       setPracticeError(false);
 
       const key = getOpeningKey(practice.opening);
@@ -979,6 +990,8 @@ export default function App() {
           practiceFeedback={practiceFeedback}
           practiceError={practiceError}
           completedOpenings={completedOpenings}
+          vsEngine={vsEngine}
+          onToggleVsEngine={setVsEngine}
           onPracticeHint={handlePracticeHint}
           onPracticeRestart={() => practice && startPractice(practice.opening)}
           onPracticeExit={() => resetGame(orientation)}

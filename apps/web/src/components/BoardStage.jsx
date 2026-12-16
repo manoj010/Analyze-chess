@@ -278,7 +278,27 @@ export default function BoardStage({
 
   return (
     <main className={`board-stage ${activeOpeningNotes ? 'has-notes' : ''}`}>
-      <div className="board-wrapper">
+      <div className="board-column">
+        {/* Opening Ideas Card at top matching board width */}
+        {activeOpeningNotes && (
+          <div className="board-notes-card">
+            <div className="board-notes-header">
+              <span className="notes-title">
+                &#128161; Opening Ideas — {activeOpeningNotes.name}
+              </span>
+              <button
+                className="icon-btn"
+                title="Dismiss"
+                onClick={onDismissNotes}
+              >
+                &#10005;
+              </button>
+            </div>
+            <p className="notes-body">{activeOpeningNotes.notes}</p>
+          </div>
+        )}
+
+        <div className="board-wrapper">
         {/* Evaluation Bar */}
         <div className="eval-bar" title="Evaluation (White perspective)">
           <div
@@ -419,25 +439,7 @@ export default function BoardStage({
           </div>
         )}
       </div>
-
-      {/* Opening Ideas Card below the board */}
-      {activeOpeningNotes && (
-        <div className="board-notes-card">
-          <div className="board-notes-header">
-            <span className="notes-title">
-              &#128161; Opening Ideas — {activeOpeningNotes.name}
-            </span>
-            <button
-              className="icon-btn"
-              title="Dismiss"
-              onClick={onDismissNotes}
-            >
-              &#10005;
-            </button>
-          </div>
-          <p className="notes-body">{activeOpeningNotes.notes}</p>
-        </div>
-      )}
+      </div>
 
       {/* Floating Drag Ghost */}
       {dragGhost && (
