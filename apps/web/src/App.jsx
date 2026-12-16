@@ -128,8 +128,10 @@ export default function App() {
 
   const engineRef = useRef(null);
   const searchIdRef = useRef(0);
+  const searchStartedAtRef = useRef(0);
   const treeRef = useRef(tree);
   const currentNodeIdRef = useRef(currentNodeId);
+  const appModeRef = useRef(appMode);
   const analysisEnabledRef = useRef(analysisEnabled);
   const vsEngineRef = useRef(vsEngine);
   const skillLevelRef = useRef(skillLevel);
@@ -139,6 +141,7 @@ export default function App() {
 
   treeRef.current = tree;
   currentNodeIdRef.current = currentNodeId;
+  appModeRef.current = appMode;
   analysisEnabledRef.current = analysisEnabled;
   vsEngineRef.current = vsEngine;
   skillLevelRef.current = skillLevel;
@@ -223,6 +226,7 @@ export default function App() {
         return;
       }
 
+      searchStartedAtRef.current = performance.now();
       engineRef.current.analyze({
         fen: targetFen,
         depth: engineTurnToMove ? Math.min(14, targetDepth) : targetDepth,
@@ -322,7 +326,13 @@ export default function App() {
           return;
         }
 
-        if (data.searchId !== searchIdRef.current || !analysisEnabledRef.current) return;
+        if (
+          appModeRef.current === 'play_engine' ||
+          data.searchId !== searchIdRef.current ||
+          !analysisEnabledRef.current
+        ) {
+          return;
+        }
         const curNode =
           treeRef.current.nodes[currentNodeIdRef.current] ||
           treeRef.current.nodes[treeRef.current.rootId];
@@ -430,9 +440,11 @@ export default function App() {
             const from = data.bestmove.slice(0, 2);
             const to = data.bestmove.slice(2, 4);
             const promo = data.bestmove.length > 4 ? data.bestmove[4] : undefined;
+            const elapsed = performance.now() - searchStartedAtRef.current;
+            const delayMs = Math.max(250, 650 - elapsed);
             setTimeout(() => {
               executeMove(from, to, promo, 'engine');
-            }, 220);
+            }, delayMs);
           }
         }
       },

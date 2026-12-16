@@ -76,6 +76,10 @@ export default function BoardStage({
   const boardRef = useRef(null);
   const dragRef = useRef(null);
   const rightDragRef = useRef(null);
+  const onSelectRef = useRef(onSelectSquare);
+  const onTryMoveRef = useRef(onTryMove);
+  onSelectRef.current = onSelectSquare;
+  onTryMoveRef.current = onTryMove;
   const [dragGhost, setDragGhost] = useState(null);
   const [userHighlights, setUserHighlights] = useState(() => new Set());
   const [userArrows, setUserArrows] = useState([]);
@@ -167,7 +171,7 @@ export default function BoardStage({
       setDragGhost(null);
 
       if (d.isTargetClick) {
-        onSelectSquare(d.from);
+        onSelectRef.current(d.from);
         return;
       }
 
@@ -175,10 +179,10 @@ export default function BoardStage({
         const targetEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
         const targetSq = targetEl?.dataset.square;
         if (targetSq && targetSq !== d.from) {
-          onTryMove(d.from, targetSq);
+          onTryMoveRef.current(d.from, targetSq);
         }
       } else if (d.wasSelected) {
-        onSelectSquare(null);
+        onSelectRef.current(null);
       }
     };
 
@@ -188,7 +192,7 @@ export default function BoardStage({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [onSelectSquare, onTryMove]);
+  }, []);
 
   const handlePointerDown = (e, sqName) => {
     if (e.button === 2) {

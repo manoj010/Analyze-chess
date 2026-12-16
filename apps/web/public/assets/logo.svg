@@ -1,15 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#354656"/>
-      <stop offset="100%" stop-color="#1e2730"/>
-    </linearGradient>
-    <linearGradient id="pawn" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#3a3a3a"/>
-      <stop offset="100%" stop-color="#141414"/>
-    </linearGradient>
-  </defs>
-  <rect x="12" y="12" width="232" height="232" rx="48" fill="url(#bg)" stroke="#85a9c4" stroke-width="8"/>
-  <path d="M128 48c-15.5 0-28 12.5-28 28 0 6.2 2 12 5.5 16.6C91.8 100.5 82.5 115 82.5 131.5c0 14.2 6.6 26.9 16.9 35.2C78.4 174.1 56 201 56 218h144c0-17-22.4-43.9-43.4-51.3 10.3-8.3 16.9-21 16.9-35.2 0-16.5-9.3-31-23-38.9 3.5-4.6 5.5-10.4 5.5-16.6 0-15.5-12.5-28-28-28z"
-        fill="url(#pawn)" stroke="#f0f4f8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path
+    d="M128 24c-19 0-34 15-34 34 0 7.6 2.5 14.7 6.8 20.3C84.2 88.1 73 105.7 73 125.8c0 17.2 8 32.6 20.5 42.6C68.2 177.4 41 210 41 232h174c0-22-27.2-54.6-52.5-63.6 12.5-10 20.5-25.4 20.5-42.6 0-20.1-11.2-37.7-27.8-47.5 4.3-5.6 6.8-12.7 6.8-20.3 0-19-15-34-34-34z"
+    fill="#181818"
+    stroke="#f2f4f7"
+    stroke-width="10"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
 </svg>

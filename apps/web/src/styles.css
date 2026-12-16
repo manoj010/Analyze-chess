@@ -227,7 +227,6 @@ html, body, #root {
   width: 88%;
   height: 88%;
   cursor: grab;
-  transition: transform 0.06s ease;
 }
 
 .piece svg {
