@@ -1,10 +1,48 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatScore } from '@shared/uci.js';
+import { getMainlinePath } from '@shared/moveTree.js';
+import GameReviewSection from './GameReviewSection.jsx';
+
+const TAG_BADGE = {
+  Best: { text: '★', cls: 'tag-best' },
+  Inaccuracy: { text: '?!', cls: 'tag-inacc' },
+  Mistake: { text: '?', cls: 'tag-mistake' },
+  Blunder: { text: '??', cls: 'tag-blunder' },
+};
+
+function renderVariationNodes(tree, startNodeId, currentNodeId, onJumpToNode) {
+  const chips = [];
+  let cur = tree.nodes[startNodeId];
+  let first = true;
+  while (cur) {
+    const moveNum = Math.ceil(cur.ply / 2);
+    const isWhite = cur.ply % 2 === 1;
+    const prefix = isWhite ? `${moveNum}. ` : first ? `${moveNum}... ` : '';
+    const node = cur;
+    chips.push(
+      <span
+        key={node.id}
+        className={`var-move ${currentNodeId === node.id ? 'active' : ''}`}
+        onClick={() => onJumpToNode(node.id)}
+      >
+        {prefix}
+        {node.san}
+      </span>
+    );
+    first = false;
+    cur = node.children && node.children.length > 0 ? tree.nodes[node.children[0]] : null;
+  }
+  return chips;
+}
 
 export default function AnalysisPanel({
   active,
   analysisEnabled,
   onToggleAnalysis,
+  vsEngine,
+  onToggleVsEngine,
+  skillLevel,
+  onChangeSkillLevel,
   engineStatusText,
   targetDepth,
   onChangeDepth,
@@ -19,9 +57,12 @@ export default function AnalysisPanel({
   pvLines,
   onHoverPvMove,
   onPlayMove,
-  history,
-  ply,
-  onJumpToPly,
+  tree,
+  currentNodeId,
+  onJumpToNode,
+  onOpenImportExport,
+  reviewState,
+  onToggleReview,
   isGameOver,
   isCheckmate,
   isDraw,
@@ -45,7 +86,7 @@ export default function AnalysisPanel({
     if (activeMoveRef.current) {
       activeMoveRef.current.scrollIntoView({ block: 'nearest' });
     }
-  }, [ply]);
+  }, [currentNodeId]);
 
   const toggleExpand = (idx) => {
     setExpandedPv((prev) => {
@@ -57,15 +98,38 @@ export default function AnalysisPanel({
   };
 
   const pvEntries = [...pvLines.entries()].sort((a, b) => a[0] - b[0]);
+  const mainline = getMainlinePath(tree);
+  const reviewMap = new Map();
+  if (reviewState?.points) {
+    for (const pt of reviewState.points) {
+      reviewMap.set(pt.nodeId, pt);
+    }
+  }
 
   const moveRows = [];
-  for (let i = 1; i < history.length; i += 2) {
+  for (let i = 1; i < mainline.length; i += 2) {
+    const wNode = mainline[i];
+    const bNode = mainline[i + 1] || null;
+    const wParent = tree.nodes[wNode.parentId];
+    const bParent = bNode ? tree.nodes[bNode.parentId] : null;
+    const variations = [];
+
+    if (wParent && wParent.children.length > 1) {
+      for (let v = 1; v < wParent.children.length; v++) {
+        variations.push(wParent.children[v]);
+      }
+    }
+    if (bParent && bParent.children.length > 1) {
+      for (let v = 1; v < bParent.children.length; v++) {
+        variations.push(bParent.children[v]);
+      }
+    }
+
     moveRows.push({
-      moveNumber: Math.ceil(i / 2),
-      whiteIdx: i,
-      white: history[i],
-      blackIdx: i + 1,
-      black: history[i + 1] || null,
+      moveNumber: Math.ceil(wNode.ply / 2),
+      white: wNode,
+      black: bNode,
+      variations,
     });
   }
 
@@ -126,6 +190,17 @@ export default function AnalysisPanel({
               />
             </div>
             <div className="setting-row">
+              <label htmlFor="input-skill">Engine Skill ({skillLevel})</label>
+              <input
+                id="input-skill"
+                type="range"
+                min={0}
+                max={20}
+                value={skillLevel}
+                onChange={(e) => onChangeSkillLevel(parseInt(e.target.value, 10))}
+              />
+            </div>
+            <div className="setting-row">
               <label htmlFor="select-theme">Board Theme</label>
               <select
                 id="select-theme"
@@ -160,6 +235,39 @@ export default function AnalysisPanel({
           </div>
         )}
       </section>
+
+      {/* Feature Toolbar: vs Engine, PGN/FEN, Game Review */}
+      <section className="analysis-toolbar">
+        <button
+          className={`tool-pill ${vsEngine ? 'active' : ''}`}
+          title="Play against Stockfish from current position"
+          onClick={() => onToggleVsEngine(!vsEngine)}
+        >
+          {vsEngine ? 'vs Engine: ON' : 'vs Engine'}
+        </button>
+        <button
+          className="tool-pill"
+          title="Import or export PGN / FEN"
+          onClick={onOpenImportExport}
+        >
+          PGN / FEN
+        </button>
+        <button
+          className={`tool-pill ${reviewState?.running ? 'active' : ''}`}
+          disabled={mainline.length <= 1 && !reviewState?.running}
+          title="Evaluate every move and calculate accuracy"
+          onClick={onToggleReview}
+        >
+          {reviewState?.running ? 'Stop Review' : 'Review Game'}
+        </button>
+      </section>
+
+      {/* Game Review Summary & Graph */}
+      <GameReviewSection
+        reviewState={reviewState}
+        currentNodeId={currentNodeId}
+        onJumpToNode={onJumpToNode}
+      />
 
       {/* MultiPV Engine Lines */}
       <section className="pv-list">
@@ -207,32 +315,56 @@ export default function AnalysisPanel({
         )}
       </section>
 
-      {/* Move List */}
+      {/* Move Tree */}
       <section className="move-list-container">
         <div className="move-list">
-          {moveRows.map((row) => (
-            <div key={row.moveNumber} className="move-row">
-              <span className="move-num">{row.moveNumber}.</span>
-              <span
-                ref={ply === row.whiteIdx ? activeMoveRef : null}
-                className={`move-cell ${ply === row.whiteIdx ? 'active' : ''}`}
-                onClick={() => onJumpToPly(row.whiteIdx)}
-              >
-                {row.white.san}
-              </span>
-              {row.black ? (
-                <span
-                  ref={ply === row.blackIdx ? activeMoveRef : null}
-                  className={`move-cell ${ply === row.blackIdx ? 'active' : ''}`}
-                  onClick={() => onJumpToPly(row.blackIdx)}
-                >
-                  {row.black.san}
-                </span>
-              ) : (
-                <span className="move-cell empty" />
-              )}
-            </div>
-          ))}
+          {moveRows.map((row) => {
+            const wReview = reviewMap.get(row.white.id);
+            const bReview = row.black ? reviewMap.get(row.black.id) : null;
+            const wTag = wReview?.tag ? TAG_BADGE[wReview.tag] : null;
+            const bTag = bReview?.tag ? TAG_BADGE[bReview.tag] : null;
+
+            return (
+              <React.Fragment key={row.white.id}>
+                <div className="move-row">
+                  <span className="move-num">{row.moveNumber}.</span>
+                  <span
+                    ref={currentNodeId === row.white.id ? activeMoveRef : null}
+                    className={`move-cell ${
+                      currentNodeId === row.white.id ? 'active' : ''
+                    }`}
+                    onClick={() => onJumpToNode(row.white.id)}
+                  >
+                    {row.white.san}
+                    {wTag && <span className={`move-tag ${wTag.cls}`}>{wTag.text}</span>}
+                  </span>
+                  {row.black ? (
+                    <span
+                      ref={currentNodeId === row.black.id ? activeMoveRef : null}
+                      className={`move-cell ${
+                        currentNodeId === row.black.id ? 'active' : ''
+                      }`}
+                      onClick={() => onJumpToNode(row.black.id)}
+                    >
+                      {row.black.san}
+                      {bTag && <span className={`move-tag ${bTag.cls}`}>{bTag.text}</span>}
+                    </span>
+                  ) : (
+                    <span className="move-cell empty" />
+                  )}
+                </div>
+                {row.variations.length > 0 && (
+                  <div className="variation-row">
+                    {row.variations.map((varStartId) => (
+                      <div key={varStartId} className="variation-line">
+                        ({renderVariationNodes(tree, varStartId, currentNodeId, onJumpToNode)})
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       </section>
     </div>

@@ -4,12 +4,13 @@
 
 import { parseUciInfoLine } from '@shared/uci.js';
 
-export function createEngineClient({ onReady, onInfo, onError }) {
+export function createEngineClient({ onReady, onInfo, onBestMove, onError }) {
   const isElectron = typeof window !== 'undefined' && Boolean(window.stockfishAPI);
 
   if (isElectron) {
     window.stockfishAPI.onReady(onReady);
     window.stockfishAPI.onInfo(onInfo);
+    if (onBestMove) window.stockfishAPI.onBestMove(onBestMove);
     window.stockfishAPI.onError(onError);
 
     return {
@@ -27,6 +28,7 @@ export function createEngineClient({ onReady, onInfo, onError }) {
   let activeSearchId = 0;
   let activeFenTurn = 'w';
   let currentMultiPV = 3;
+  let currentSkillLevel = 20;
   let pendingRequest = null;
 
   const supportsThreads =
@@ -50,6 +52,10 @@ export function createEngineClient({ onReady, onInfo, onError }) {
     if (req.multiPV && req.multiPV !== currentMultiPV) {
       currentMultiPV = req.multiPV;
       sendCmd(`setoption name MultiPV value ${currentMultiPV}`);
+    }
+    if (req.skillLevel !== undefined && req.skillLevel !== currentSkillLevel) {
+      currentSkillLevel = Math.max(0, Math.min(20, Number(req.skillLevel)));
+      sendCmd(`setoption name Skill Level value ${currentSkillLevel}`);
     }
     activeSearchId = req.searchId;
     const fenParts = req.fen.split(' ');
@@ -90,6 +96,10 @@ export function createEngineClient({ onReady, onInfo, onError }) {
 
       if (line.startsWith('bestmove')) {
         isSearching = false;
+        const bestmove = line.split(/\s+/)[1] || null;
+        if (onBestMove) {
+          onBestMove({ searchId: activeSearchId, bestmove });
+        }
         if (pendingRequest) {
           const req = pendingRequest;
           pendingRequest = null;
@@ -123,6 +133,7 @@ export function createEngineClient({ onReady, onInfo, onError }) {
         fen: payload.fen,
         depth: payload.depth ?? 18,
         multiPV: payload.multiPV ?? 3,
+        skillLevel: payload.skillLevel ?? 20,
         searchId: payload.searchId,
       };
       if (!engineReady) {

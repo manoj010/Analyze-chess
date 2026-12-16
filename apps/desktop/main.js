@@ -11,6 +11,7 @@ let isSearching = false;
 let activeSearchId = 0;
 let activeFenTurn = 'w';
 let currentMultiPV = 3;
+let currentSkillLevel = 20;
 let currentThreads = Math.max(1, Math.min(4, os.cpus().length - 1));
 let pendingRequest = null;
 let lineBuffer = '';
@@ -169,6 +170,10 @@ function dispatchSearch(req) {
     currentMultiPV = req.multiPV;
     sendUciCommand(`setoption name MultiPV value ${currentMultiPV}`);
   }
+  if (req.skillLevel !== undefined && req.skillLevel !== currentSkillLevel) {
+    currentSkillLevel = Math.max(0, Math.min(20, Number(req.skillLevel)));
+    sendUciCommand(`setoption name Skill Level value ${currentSkillLevel}`);
+  }
 
   activeSearchId = req.searchId;
   const fenParts = req.fen.split(' ');
@@ -206,8 +211,8 @@ function createWindow() {
 }
 
 ipcMain.handle('engine:analyze', (_event, payload) => {
-  const { fen, depth = 20, multiPV = 3, searchId } = payload;
-  const req = { fen, depth, multiPV, searchId };
+  const { fen, depth = 20, multiPV = 3, skillLevel = 20, searchId } = payload;
+  const req = { fen, depth, multiPV, skillLevel, searchId };
 
   if (!engineProcess) {
     startEngine();

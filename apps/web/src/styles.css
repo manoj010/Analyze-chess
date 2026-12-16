@@ -1304,3 +1304,274 @@ html, body, #root {
     width: min(92vw, 440px);
   }
 }
+
+/* Analysis Toolbar */
+.analysis-toolbar {
+  display: flex;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--bg-panel-alt);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tool-pill {
+  flex: 1;
+  background: #2f2c28;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.tool-pill:hover:not(:disabled) {
+  background: #3d3934;
+  color: var(--text-primary);
+}
+
+.tool-pill.active {
+  background: rgba(129, 182, 76, 0.2);
+  border-color: rgba(129, 182, 76, 0.55);
+  color: var(--accent-green);
+}
+
+.tool-pill:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Game Review & Accuracy Graph */
+.review-box {
+  padding: 8px 12px;
+  background: #211f1c;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.review-progress {
+  color: var(--accent-green);
+  font-size: 11.5px;
+}
+
+.accuracy-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.acc-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.acc-pill.white {
+  background: #f0f0f0;
+  color: #1f1e1c;
+}
+
+.acc-pill.black {
+  background: #3e3b37;
+  color: #f0f0f0;
+}
+
+.eval-graph {
+  width: 100%;
+  height: 74px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.review-counts {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.move-tag {
+  margin-left: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.tag-best { color: #81b64c; }
+.tag-inacc { color: #f0c342; }
+.tag-mistake { color: #e69138; }
+.tag-blunder { color: #e05252; }
+
+/* Move Tree Variations */
+.variation-row {
+  padding: 2px 12px 5px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.variation-line {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.var-move {
+  margin-right: 5px;
+  cursor: pointer;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.var-move:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.var-move.active {
+  background: #48443d;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* Import / Export Modal */
+.modal-import {
+  width: min(92vw, 460px);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.import-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.import-header h3 {
+  font-size: 15px;
+}
+
+.import-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.import-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.readonly-box {
+  background: #191816;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  color: var(--text-primary);
+  max-height: 64px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.readonly-box.mono {
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+
+.import-section textarea,
+.import-section input[type="text"] {
+  width: 100%;
+  background: #191816;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 7px 9px;
+  resize: vertical;
+  outline: none;
+  user-select: text;
+}
+
+.import-section textarea:focus,
+.import-section input[type="text"]:focus {
+  border-color: var(--accent-green);
+}
+
+.import-error {
+  font-size: 12px;
+  color: #f08080;
+}
+
+/* Opening Notes, Difficulty & Mistake Badges */
+.opening-notes-card {
+  padding: 8px 12px;
+  background: rgba(133, 169, 196, 0.12);
+  border-bottom: 1px solid rgba(133, 169, 196, 0.3);
+}
+
+.notes-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #9ec5e2;
+  margin-bottom: 3px;
+}
+
+.notes-body {
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.diff-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.diff-badge.beginner {
+  background: rgba(129, 182, 76, 0.18);
+  color: #9ed168;
+}
+
+.diff-badge.intermediate {
+  background: rgba(240, 195, 66, 0.18);
+  color: #f0c342;
+}
+
+.diff-badge.advanced {
+  background: rgba(224, 82, 82, 0.18);
+  color: #f08080;
+}
+
+.mistake-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(230, 145, 56, 0.2);
+  color: #f2a950;
+}

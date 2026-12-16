@@ -7,6 +7,16 @@ import {
   parseSanMovesFromPgnText,
   posKeyFromFen,
 } from '@shared/openings.js';
+import { POPULAR_OPENINGS } from '@shared/popularOpenings.js';
+import {
+  addMoveToTree,
+  createRootTree,
+  getLastMainNodeId,
+  getMainlinePath,
+  getNextMainNodeId,
+  getPathToNode,
+  serializeTreeToPgn,
+} from '@shared/moveTree.js';
 import { createEngineClient } from './engine/engineClient.js';
 import { playChessSound } from './utils/sounds.js';
 import {
@@ -14,6 +24,11 @@ import {
   loadCompletedOpenings,
   saveCompletedOpenings,
 } from './storage/progressStorage.js';
+import BoardStage from './components/BoardStage.jsx';
+import AnalysisPanel from './components/AnalysisPanel.jsx';
+import OpeningsPanel from './components/OpeningsPanel.jsx';
+import StartMenuModal from './components/StartMenuModal.jsx';
+import ImportExportModal from './components/ImportExportModal.jsx';
 
 const PREFS_KEY = 'analyze_chess_prefs_v1';
 
@@ -25,24 +40,42 @@ function loadPrefs() {
     return {};
   }
 }
-import BoardStage from './components/BoardStage.jsx';
-import AnalysisPanel from './components/AnalysisPanel.jsx';
-import OpeningsPanel from './components/OpeningsPanel.jsx';
-import StartMenuModal from './components/StartMenuModal.jsx';
 
-function createInitialHistory() {
-  const fresh = new Chess();
-  return [{ fen: fresh.fen(), san: null, from: null, to: null }];
+function createInitialTree(startFen) {
+  const fresh = startFen ? new Chess(startFen) : new Chess();
+  return createRootTree(fresh.fen());
+}
+
+function scoreToWhiteCp(scoreType, scoreValue) {
+  if (scoreType === 'mate') {
+    return scoreValue > 0 ? 1500 : -1500;
+  }
+  return scoreValue;
+}
+
+function classifyMoveLoss(cpLoss) {
+  if (cpLoss <= 15) return 'Best';
+  if (cpLoss <= 50) return 'Good';
+  if (cpLoss <= 120) return 'Inaccuracy';
+  if (cpLoss <= 250) return 'Mistake';
+  return 'Blunder';
+}
+
+function accuracyFromAvgLoss(losses) {
+  if (losses.length === 0) return 100;
+  const avg = losses.reduce((a, b) => a + b, 0) / losses.length;
+  return Math.max(0, Math.min(100, Math.round(103.1668 * Math.exp(-0.006 * avg))));
 }
 
 export default function App() {
   const [orientation, setOrientation] = useState('w');
-  const [history, setHistory] = useState(createInitialHistory);
-  const [ply, setPly] = useState(0);
+  const [tree, setTree] = useState(() => createInitialTree());
+  const [currentNodeId, setCurrentNodeId] = useState('root');
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [pendingPromotion, setPendingPromotion] = useState(null);
 
   const [startMenuVisible, setStartMenuVisible] = useState(true);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('analysis');
   const [openingsTabVisible, setOpeningsTabVisible] = useState(false);
 
@@ -55,10 +88,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        PREFS_KEY,
-        JSON.stringify({ boardTheme, soundEnabled })
-      );
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ boardTheme, soundEnabled }));
     } catch {
       // ignore
     }
@@ -66,6 +96,8 @@ export default function App() {
 
   // Engine state
   const [analysisEnabled, setAnalysisEnabled] = useState(true);
+  const [vsEngine, setVsEngine] = useState(false);
+  const [skillLevel, setSkillLevel] = useState(20);
   const [showArrows, setShowArrows] = useState(true);
   const [targetDepth, setTargetDepth] = useState(20);
   const [multiPV, setMultiPV] = useState(3);
@@ -75,11 +107,16 @@ export default function App() {
   const [engineError, setEngineError] = useState(null);
   const [engineLabel, setEngineLabel] = useState('Stockfish 19');
 
+  // Game Review state
+  const [reviewState, setReviewState] = useState(null);
+  const reviewRef = useRef(null);
+
   // Openings & Practice state
   const [ecoLoaded, setEcoLoaded] = useState(false);
   const [ecoError, setEcoError] = useState(null);
   const [ecoByPos, setEcoByPos] = useState(() => new Map());
   const [allOpenings, setAllOpenings] = useState([]);
+  const [activeOpeningNotes, setActiveOpeningNotes] = useState(null);
   const [practice, setPractice] = useState(null);
   const [practiceFeedback, setPracticeFeedback] = useState('');
   const [practiceError, setPracticeError] = useState(false);
@@ -87,19 +124,29 @@ export default function App() {
 
   const engineRef = useRef(null);
   const searchIdRef = useRef(0);
-  const historyRef = useRef(history);
-  const plyRef = useRef(ply);
+  const treeRef = useRef(tree);
+  const currentNodeIdRef = useRef(currentNodeId);
   const analysisEnabledRef = useRef(analysisEnabled);
+  const vsEngineRef = useRef(vsEngine);
+  const skillLevelRef = useRef(skillLevel);
   const practiceRef = useRef(practice);
   const orientationRef = useRef(orientation);
+  const soundEnabledRef = useRef(soundEnabled);
 
-  historyRef.current = history;
-  plyRef.current = ply;
+  treeRef.current = tree;
+  currentNodeIdRef.current = currentNodeId;
   analysisEnabledRef.current = analysisEnabled;
+  vsEngineRef.current = vsEngine;
+  skillLevelRef.current = skillLevel;
   practiceRef.current = practice;
   orientationRef.current = orientation;
+  soundEnabledRef.current = soundEnabled;
 
-  const currentNode = history[ply];
+  const currentNode = tree.nodes[currentNodeId] || tree.nodes[tree.rootId];
+  const currentPath = useMemo(
+    () => getPathToNode(tree, currentNode.id),
+    [tree, currentNode.id]
+  );
   const chess = useMemo(() => new Chess(currentNode.fen), [currentNode.fen]);
 
   const legalTargets = useMemo(() => {
@@ -107,10 +154,24 @@ export default function App() {
     return chess.moves({ square: selectedSquare, verbose: true });
   }, [chess, selectedSquare]);
 
+  const popularOpenings = useMemo(
+    () =>
+      POPULAR_OPENINGS.map((o) => ({
+        ...o,
+        searchText: `${o.name} ${o.moves} ${o.difficulty}`.toLowerCase(),
+      })),
+    []
+  );
+
   // Trigger Stockfish analysis
   const triggerAnalysis = useCallback(
     (fenOverride) => {
-      const targetFen = fenOverride || historyRef.current[plyRef.current].fen;
+      if (reviewRef.current?.running) return;
+
+      const curNode =
+        treeRef.current.nodes[currentNodeIdRef.current] ||
+        treeRef.current.nodes[treeRef.current.rootId];
+      const targetFen = fenOverride || curNode.fen;
       const c = new Chess(targetFen);
       searchIdRef.current += 1;
       const sid = searchIdRef.current;
@@ -121,7 +182,10 @@ export default function App() {
 
       if (!engineRef.current) return;
 
-      if (!analysisEnabledRef.current) {
+      const engineTurnToMove =
+        vsEngineRef.current && !practiceRef.current && c.turn() !== orientationRef.current;
+
+      if (!analysisEnabledRef.current && !engineTurnToMove) {
         engineRef.current.stop();
         return;
       }
@@ -150,13 +214,84 @@ export default function App() {
 
       engineRef.current.analyze({
         fen: targetFen,
-        depth: targetDepth,
-        multiPV,
+        depth: engineTurnToMove ? Math.min(14, targetDepth) : targetDepth,
+        multiPV: engineTurnToMove ? 1 : multiPV,
+        skillLevel: engineTurnToMove ? skillLevelRef.current : 20,
         searchId: sid,
       });
     },
     [targetDepth, multiPV]
   );
+
+  const executeMove = useCallback((fromSq, toSq, promotion = undefined, autoType = null) => {
+    const curTree = treeRef.current;
+    const curId = currentNodeIdRef.current;
+    const curNode = curTree.nodes[curId] || curTree.nodes[curTree.rootId];
+    const c = new Chess(curNode.fen);
+
+    let moveObj = null;
+    try {
+      moveObj = c.move({ from: fromSq, to: toSq, promotion });
+    } catch {
+      return false;
+    }
+    if (!moveObj) return false;
+
+    // Practice validation for user moves
+    const p = practiceRef.current;
+    if (p && autoType !== 'practice' && p.index < p.sanMoves.length) {
+      const expectedSan = p.sanMoves[p.index];
+      if (moveObj.san !== expectedSan) {
+        setPracticeFeedback(
+          `Not quite — expected ${expectedSan} (click Hint for help)`
+        );
+        setPracticeError(true);
+        setSelectedSquare(null);
+
+        const key = getOpeningKey(p.opening);
+        setCompletedOpenings((prev) => {
+          const prevEntry = prev[key] || {};
+          const next = {
+            ...prev,
+            [key]: {
+              ...prevEntry,
+              mistakes: (prevEntry.mistakes || 0) + 1,
+              lastPracticedAt: new Date().toISOString(),
+            },
+          };
+          saveCompletedOpenings(next);
+          return next;
+        });
+        return false;
+      }
+      setPractice({ ...p, index: p.index + 1, hintMove: null });
+      setPracticeError(false);
+    }
+
+    const { tree: nextTree, nodeId: nextId } = addMoveToTree(
+      curTree,
+      curNode.id,
+      moveObj,
+      c.fen()
+    );
+    setTree(nextTree);
+    setCurrentNodeId(nextId);
+
+    if (c.inCheck()) {
+      playChessSound('check', soundEnabledRef.current);
+    } else if (moveObj.promotion) {
+      playChessSound('promote', soundEnabledRef.current);
+    } else if (moveObj.flags.includes('k') || moveObj.flags.includes('q')) {
+      playChessSound('castle', soundEnabledRef.current);
+    } else if (moveObj.captured) {
+      playChessSound('capture', soundEnabledRef.current);
+    } else {
+      playChessSound('move', soundEnabledRef.current);
+    }
+
+    setSelectedSquare(null);
+    return true;
+  }, []);
 
   // Initialize Engine Client
   useEffect(() => {
@@ -165,9 +300,21 @@ export default function App() {
         triggerAnalysis();
       },
       onInfo: (data) => {
+        if (reviewRef.current?.running && data.searchId === reviewRef.current.searchId) {
+          if (data.multipv === 1) {
+            reviewRef.current.lastScore = {
+              scoreType: data.scoreType,
+              scoreValue: data.scoreValue,
+            };
+          }
+          return;
+        }
+
         if (data.searchId !== searchIdRef.current || !analysisEnabledRef.current) return;
-        const activeFen = historyRef.current[plyRef.current].fen;
-        const { text, firstMove } = convertPvUciToSan(Chess, activeFen, data.pv);
+        const curNode =
+          treeRef.current.nodes[currentNodeIdRef.current] ||
+          treeRef.current.nodes[treeRef.current.rootId];
+        const { text, firstMove } = convertPvUciToSan(Chess, curNode.fen, data.pv);
         if (!text) return;
 
         setCurrentDepth((prev) => Math.max(prev, data.depth));
@@ -183,17 +330,108 @@ export default function App() {
           return next;
         });
       },
+      onBestMove: (data) => {
+        // Handle Game Review step completion
+        if (reviewRef.current?.running && data.searchId === reviewRef.current.searchId) {
+          const rev = reviewRef.current;
+          const score = rev.lastScore || { scoreType: 'cp', scoreValue: 0 };
+          const node = rev.path[rev.idx];
+          const cpWhite = scoreToWhiteCp(score.scoreType, score.scoreValue);
+
+          let tag = null;
+          if (rev.idx > 0) {
+            const prevCp = rev.prevCpWhite;
+            const movedWhite = node.ply % 2 === 1;
+            const cpLoss = movedWhite ? Math.max(0, prevCp - cpWhite) : Math.max(0, cpWhite - prevCp);
+            tag = classifyMoveLoss(cpLoss);
+            if (movedWhite) rev.whiteLosses.push(cpLoss);
+            else rev.blackLosses.push(cpLoss);
+            if (rev.counts[tag] !== undefined) rev.counts[tag] += 1;
+          }
+
+          rev.prevCpWhite = cpWhite;
+          rev.points.push({
+            nodeId: node.id,
+            scoreType: score.scoreType,
+            scoreValue: score.scoreValue,
+            tag,
+          });
+
+          const nextIdx = rev.idx + 1;
+          if (nextIdx >= rev.path.length) {
+            const whiteAccuracy = accuracyFromAvgLoss(rev.whiteLosses);
+            const blackAccuracy = accuracyFromAvgLoss(rev.blackLosses);
+            const finalState = {
+              running: false,
+              progress: rev.path.length,
+              total: rev.path.length,
+              points: [...rev.points],
+              counts: { ...rev.counts },
+              whiteAccuracy,
+              blackAccuracy,
+            };
+            reviewRef.current = null;
+            setReviewState(finalState);
+            triggerAnalysis();
+            return;
+          }
+
+          rev.idx = nextIdx;
+          rev.lastScore = null;
+          searchIdRef.current += 1;
+          rev.searchId = searchIdRef.current;
+          setReviewState({
+            running: true,
+            progress: nextIdx,
+            total: rev.path.length,
+            points: [...rev.points],
+            counts: { ...rev.counts },
+            whiteAccuracy: 0,
+            blackAccuracy: 0,
+          });
+          engineRef.current.analyze({
+            fen: rev.path[nextIdx].fen,
+            depth: 12,
+            multiPV: 1,
+            skillLevel: 20,
+            searchId: rev.searchId,
+          });
+          return;
+        }
+
+        // Handle Play vs Stockfish auto-reply
+        if (
+          vsEngineRef.current &&
+          !practiceRef.current &&
+          data.searchId === searchIdRef.current &&
+          data.bestmove &&
+          data.bestmove !== '(none)'
+        ) {
+          const curNode =
+            treeRef.current.nodes[currentNodeIdRef.current] ||
+            treeRef.current.nodes[treeRef.current.rootId];
+          const c = new Chess(curNode.fen);
+          if (!c.isGameOver() && c.turn() !== orientationRef.current) {
+            const from = data.bestmove.slice(0, 2);
+            const to = data.bestmove.slice(2, 4);
+            const promo = data.bestmove.length > 4 ? data.bestmove[4] : undefined;
+            setTimeout(() => {
+              executeMove(from, to, promo, 'engine');
+            }, 220);
+          }
+        }
+      },
       onError: (msg) => setEngineError(msg),
     });
 
     engineRef.current = client;
     setEngineLabel(client.label);
-  }, [triggerAnalysis]);
+  }, [triggerAnalysis, executeMove]);
 
   // Re-run analysis when position or settings change
   useEffect(() => {
     triggerAnalysis(currentNode.fen);
-  }, [currentNode.fen, analysisEnabled, targetDepth, multiPV, triggerAnalysis]);
+  }, [currentNode.fen, analysisEnabled, vsEngine, skillLevel, targetDepth, multiPV, triggerAnalysis]);
 
   // Load ECO database
   useEffect(() => {
@@ -246,7 +484,7 @@ export default function App() {
     };
   }, []);
 
-  // Load saved completed openings
+  // Load saved completed openings & mistake stats
   useEffect(() => {
     let cancelled = false;
     loadCompletedOpenings().then((data) => {
@@ -259,95 +497,27 @@ export default function App() {
     };
   }, []);
 
-  const resetGame = useCallback((nextOrientation = orientationRef.current) => {
+  const resetGame = useCallback((nextOrientation = orientationRef.current, customFen = null) => {
+    if (reviewRef.current) {
+      reviewRef.current = null;
+      setReviewState(null);
+    }
     setOrientation(nextOrientation);
-    setHistory(createInitialHistory());
-    setPly(0);
+    setTree(createInitialTree(customFen));
+    setCurrentNodeId('root');
     setSelectedSquare(null);
     setPendingPromotion(null);
     setPractice(null);
     setPracticeFeedback('');
     setPracticeError(false);
+    setActiveOpeningNotes(null);
   }, []);
 
-  const jumpToPly = useCallback(
-    (targetPly) => {
-      const clamped = Math.max(0, Math.min(history.length - 1, targetPly));
-      if (clamped === ply) return;
-      setPly(clamped);
-      setSelectedSquare(null);
-    },
-    [history.length, ply]
-  );
-
-  const executeMove = useCallback(
-    (fromSq, toSq, promotion = undefined, isPracticeAuto = false) => {
-      const curHistory = historyRef.current;
-      const curPly = plyRef.current;
-      const c = new Chess(curHistory[curPly].fen);
-
-      let moveObj = null;
-      try {
-        moveObj = c.move({ from: fromSq, to: toSq, promotion });
-      } catch {
-        return false;
-      }
-      if (!moveObj) return false;
-
-      // Practice validation
-      const p = practiceRef.current;
-      if (p && !isPracticeAuto && p.index < p.sanMoves.length) {
-        const expectedSan = p.sanMoves[p.index];
-        if (moveObj.san !== expectedSan) {
-          setPracticeFeedback(
-            `Not quite — expected ${expectedSan} (click Hint for help)`
-          );
-          setPracticeError(true);
-          setSelectedSquare(null);
-          return false;
-        }
-        const nextIdx = p.index + 1;
-        setPractice({ ...p, index: nextIdx, hintMove: null });
-        setPracticeError(false);
-      }
-
-      const nextNode = curHistory[curPly + 1];
-      if (
-        nextNode &&
-        nextNode.from === moveObj.from &&
-        nextNode.to === moveObj.to &&
-        nextNode.san === moveObj.san
-      ) {
-        setPly(curPly + 1);
-      } else {
-        const nextHistory = curHistory.slice(0, curPly + 1);
-        nextHistory.push({
-          fen: c.fen(),
-          san: moveObj.san,
-          from: moveObj.from,
-          to: moveObj.to,
-        });
-        setHistory(nextHistory);
-        setPly(nextHistory.length - 1);
-      }
-
-      if (c.inCheck()) {
-        playChessSound('check', soundEnabled);
-      } else if (moveObj.promotion) {
-        playChessSound('promote', soundEnabled);
-      } else if (moveObj.flags.includes('k') || moveObj.flags.includes('q')) {
-        playChessSound('castle', soundEnabled);
-      } else if (moveObj.captured) {
-        playChessSound('capture', soundEnabled);
-      } else {
-        playChessSound('move', soundEnabled);
-      }
-
-      setSelectedSquare(null);
-      return true;
-    },
-    [soundEnabled]
-  );
+  const jumpToNode = useCallback((nodeId) => {
+    if (!treeRef.current.nodes[nodeId]) return;
+    setCurrentNodeId(nodeId);
+    setSelectedSquare(null);
+  }, []);
 
   // Auto-play opponent's book move in Practice Mode
   useEffect(() => {
@@ -358,12 +528,14 @@ export default function App() {
 
       const key = getOpeningKey(practice.opening);
       setCompletedOpenings((prev) => {
-        if (prev[key]?.side === orientation) return prev;
+        const prevEntry = prev[key] || {};
         const next = {
           ...prev,
           [key]: {
+            ...prevEntry,
             completedAt: new Date().toISOString(),
             side: orientation,
+            attempts: (prevEntry.attempts || 0) + 1,
           },
         };
         saveCompletedOpenings(next);
@@ -377,7 +549,8 @@ export default function App() {
       setPracticeError(false);
       const nextSan = practice.sanMoves[practice.index];
       const timer = setTimeout(() => {
-        const c = new Chess(historyRef.current[plyRef.current].fen);
+        const curNode = treeRef.current.nodes[currentNodeIdRef.current];
+        const c = new Chess(curNode.fen);
         let moveObj;
         try {
           moveObj = c.move(nextSan);
@@ -388,7 +561,7 @@ export default function App() {
         setPractice((prev) =>
           prev ? { ...prev, index: prev.index + 1, hintMove: null } : null
         );
-        executeMove(moveObj.from, moveObj.to, moveObj.promotion, true);
+        executeMove(moveObj.from, moveObj.to, moveObj.promotion, 'practice');
       }, 320);
       return () => clearTimeout(timer);
     } else {
@@ -449,23 +622,29 @@ export default function App() {
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT') return;
-      if (e.key === 'ArrowLeft') jumpToPly(ply - 1);
-      else if (e.key === 'ArrowRight') jumpToPly(ply + 1);
-      else if (e.key === 'Home') jumpToPly(0);
-      else if (e.key === 'End') jumpToPly(history.length - 1);
-      else if (e.key.toLowerCase() === 'f') {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft' && currentNode.parentId) {
+        jumpToNode(currentNode.parentId);
+      } else if (e.key === 'ArrowRight') {
+        const nextId = getNextMainNodeId(tree, currentNode.id);
+        if (nextId) jumpToNode(nextId);
+      } else if (e.key === 'Home') {
+        jumpToNode(tree.rootId);
+      } else if (e.key === 'End') {
+        jumpToNode(getLastMainNodeId(tree, currentNode.id));
+      } else if (e.key.toLowerCase() === 'f') {
         setOrientation((o) => (o === 'w' ? 'b' : 'w'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [jumpToPly, ply, history.length]);
+  }, [jumpToNode, tree, currentNode]);
 
   const loadOpening = (opening) => {
     const sanMoves = parseSanMovesFromPgnText(opening.moves);
     const c = new Chess();
-    const nextHistory = [{ fen: c.fen(), san: null, from: null, to: null }];
+    let nextTree = createRootTree(c.fen());
+    let curId = nextTree.rootId;
 
     for (const san of sanMoves) {
       let moveObj;
@@ -475,27 +654,35 @@ export default function App() {
         break;
       }
       if (!moveObj) break;
-      nextHistory.push({
-        fen: c.fen(),
-        san: moveObj.san,
-        from: moveObj.from,
-        to: moveObj.to,
-      });
+      const res = addMoveToTree(nextTree, curId, moveObj, c.fen());
+      nextTree = res.tree;
+      curId = res.nodeId;
     }
 
     setPractice(null);
-    setHistory(nextHistory);
-    setPly(nextHistory.length - 1);
+    setReviewState(null);
+    setTree(nextTree);
+    setCurrentNodeId(curId);
     setSelectedSquare(null);
+    setActiveOpeningNotes(
+      opening.notes
+        ? { name: opening.name, notes: opening.notes }
+        : POPULAR_OPENINGS.find((p) => p.name === opening.name) || null
+    );
   };
 
   const startPractice = (opening) => {
     const sanMoves = parseSanMovesFromPgnText(opening.moves);
     if (sanMoves.length === 0) return;
 
-    setHistory(createInitialHistory());
-    setPly(0);
+    setTree(createInitialTree());
+    setCurrentNodeId('root');
     setSelectedSquare(null);
+    setActiveOpeningNotes(
+      opening.notes
+        ? { name: opening.name, notes: opening.notes }
+        : POPULAR_OPENINGS.find((p) => p.name === opening.name) || null
+    );
     setPractice({ opening, sanMoves, index: 0, hintMove: null });
   };
 
@@ -518,8 +705,91 @@ export default function App() {
     }
   };
 
+  const handleImportPgn = (pgnText) => {
+    const c = new Chess();
+    try {
+      c.loadPgn(pgnText);
+    } catch {
+      return false;
+    }
+    const moves = c.history({ verbose: true });
+    if (moves.length === 0) return false;
+
+    const fresh = new Chess();
+    let nextTree = createRootTree(fresh.fen());
+    let curId = nextTree.rootId;
+    for (const m of moves) {
+      const res = addMoveToTree(nextTree, curId, m, m.after);
+      nextTree = res.tree;
+      curId = res.nodeId;
+    }
+
+    setPractice(null);
+    setReviewState(null);
+    setTree(nextTree);
+    setCurrentNodeId(curId);
+    setSelectedSquare(null);
+    return true;
+  };
+
+  const handleImportFen = (fenText) => {
+    try {
+      const c = new Chess(fenText);
+      resetGame(orientation, c.fen());
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleToggleReview = () => {
+    if (reviewRef.current?.running) {
+      reviewRef.current = null;
+      setReviewState(null);
+      engineRef.current?.stop();
+      triggerAnalysis();
+      return;
+    }
+
+    const path = getMainlinePath(tree);
+    if (path.length <= 1 || !engineRef.current) return;
+
+    searchIdRef.current += 1;
+    const sid = searchIdRef.current;
+    reviewRef.current = {
+      running: true,
+      path,
+      idx: 0,
+      searchId: sid,
+      lastScore: null,
+      prevCpWhite: 20,
+      points: [],
+      whiteLosses: [],
+      blackLosses: [],
+      counts: { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0, Blunder: 0 },
+    };
+
+    setReviewState({
+      running: true,
+      progress: 0,
+      total: path.length,
+      points: [],
+      counts: null,
+      whiteAccuracy: 0,
+      blackAccuracy: 0,
+    });
+
+    engineRef.current.analyze({
+      fen: path[0].fen,
+      depth: 12,
+      multiPV: 1,
+      skillLevel: 20,
+      searchId: sid,
+    });
+  };
+
   // Derived position status & opening
-  let positionStatus = `Move ${Math.ceil(ply / 2)}`;
+  let positionStatus = `Move ${Math.ceil(currentNode.ply / 2)}`;
   if (chess.isCheckmate()) {
     positionStatus = `Checkmate — ${chess.turn() === 'w' ? 'Black' : 'White'} wins`;
   } else if (chess.isStalemate()) {
@@ -532,13 +802,16 @@ export default function App() {
     positionStatus = 'Draw';
   } else if (chess.inCheck()) {
     positionStatus = 'Check!';
-  } else if (ply === 0) {
+  } else if (currentNode.ply === 0) {
     positionStatus = 'Starting Position';
   }
 
   const detectedOpening = useMemo(
-    () => (ecoLoaded ? detectOpeningForHistory(ecoByPos, history, ply) : null),
-    [ecoLoaded, ecoByPos, history, ply]
+    () =>
+      ecoLoaded
+        ? detectOpeningForHistory(ecoByPos, currentPath, currentPath.length - 1)
+        : null,
+    [ecoLoaded, ecoByPos, currentPath]
   );
 
   const bookMoves = useMemo(
@@ -546,9 +819,13 @@ export default function App() {
     [ecoLoaded, currentNode.fen, ecoByPos]
   );
 
+  const nextMainId = getNextMainNodeId(tree, currentNode.id);
+  const lastMainId = getLastMainNodeId(tree, currentNode.id);
+  const currentPgn = useMemo(() => serializeTreeToPgn(tree), [tree]);
+
   let engineStatusText = `depth=${currentDepth} | ${engineLabel}`;
   if (engineError) engineStatusText = `Engine error: ${engineError}`;
-  else if (!analysisEnabled) engineStatusText = `Paused | ${engineLabel}`;
+  else if (!analysisEnabled && !vsEngine) engineStatusText = `Paused | ${engineLabel}`;
   else if (chess.isGameOver()) engineStatusText = `Game Over | ${engineLabel}`;
 
   return (
@@ -638,6 +915,10 @@ export default function App() {
           active={activeTab === 'analysis'}
           analysisEnabled={analysisEnabled}
           onToggleAnalysis={setAnalysisEnabled}
+          vsEngine={vsEngine}
+          onToggleVsEngine={setVsEngine}
+          skillLevel={skillLevel}
+          onChangeSkillLevel={setSkillLevel}
           engineStatusText={engineStatusText}
           targetDepth={targetDepth}
           onChangeDepth={setTargetDepth}
@@ -652,9 +933,12 @@ export default function App() {
           pvLines={pvLines}
           onHoverPvMove={setHoveredPvMove}
           onPlayMove={(f, t, p) => executeMove(f, t, p)}
-          history={history}
-          ply={ply}
-          onJumpToPly={jumpToPly}
+          tree={tree}
+          currentNodeId={currentNode.id}
+          onJumpToNode={jumpToNode}
+          onOpenImportExport={() => setImportModalOpen(true)}
+          reviewState={reviewState}
+          onToggleReview={handleToggleReview}
           isGameOver={chess.isGameOver()}
           isCheckmate={chess.isCheckmate()}
           isDraw={chess.isDraw()}
@@ -662,11 +946,13 @@ export default function App() {
 
         <OpeningsPanel
           active={activeTab === 'openings'}
-          ply={ply}
+          ply={currentNode.ply}
           ecoLoaded={ecoLoaded}
           ecoError={ecoError}
           bookMoves={bookMoves}
           allOpenings={allOpenings}
+          popularOpenings={popularOpenings}
+          activeOpeningNotes={activeOpeningNotes}
           onPlayBookMove={(m) => executeMove(m.from, m.to, m.promotion)}
           onLoadOpening={loadOpening}
           onStartPractice={startPractice}
@@ -682,33 +968,33 @@ export default function App() {
         <footer className="nav-bar">
           <button
             className="nav-btn"
-            disabled={ply === 0}
+            disabled={!currentNode.parentId}
             title="First move (Home)"
-            onClick={() => jumpToPly(0)}
+            onClick={() => jumpToNode(tree.rootId)}
           >
             |&lt;
           </button>
           <button
             className="nav-btn"
-            disabled={ply === 0}
+            disabled={!currentNode.parentId}
             title="Previous move (Left Arrow)"
-            onClick={() => jumpToPly(ply - 1)}
+            onClick={() => currentNode.parentId && jumpToNode(currentNode.parentId)}
           >
             &lt;
           </button>
           <button
             className="nav-btn"
-            disabled={ply >= history.length - 1}
+            disabled={!nextMainId}
             title="Next move (Right Arrow)"
-            onClick={() => jumpToPly(ply + 1)}
+            onClick={() => nextMainId && jumpToNode(nextMainId)}
           >
             &gt;
           </button>
           <button
             className="nav-btn"
-            disabled={ply >= history.length - 1}
+            disabled={!nextMainId}
             title="Last move (End)"
-            onClick={() => jumpToPly(history.length - 1)}
+            onClick={() => jumpToNode(lastMainId)}
           >
             &gt;|
           </button>
@@ -738,6 +1024,15 @@ export default function App() {
           setActiveTab('openings');
           resetGame(orientation);
         }}
+      />
+
+      <ImportExportModal
+        visible={importModalOpen}
+        currentPgn={currentPgn}
+        currentFen={currentNode.fen}
+        onClose={() => setImportModalOpen(false)}
+        onImportPgn={handleImportPgn}
+        onImportFen={handleImportFen}
       />
     </div>
   );
