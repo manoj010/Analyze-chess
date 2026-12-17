@@ -16,6 +16,7 @@ export default function StartMenuModal({
   onStartAnalyze,
   onStartOpenings,
   onStartPlayEngine,
+  onStartCustomPosition,
 }) {
   const [pickingEngineLevel, setPickingEngineLevel] = useState(false);
 
@@ -80,6 +81,13 @@ export default function StartMenuModal({
                 <div className="mode-text">
                   <strong>Openings</strong>
                   <span>12000+ openings, book moves &amp; practice drills</span>
+                </div>
+              </button>
+              <button className="mode-card" onClick={onStartCustomPosition}>
+                <span className="mode-icon">&#9820;</span>
+                <div className="mode-text">
+                  <strong>Custom Position</strong>
+                  <span>Place pieces on the board as you want and start from there</span>
                 </div>
               </button>
             </div>

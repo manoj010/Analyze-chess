@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Chess } from 'chess.js';
 import { CHESS_PIECES } from '@shared/pieces.js';
 
@@ -39,11 +39,26 @@ function gridToFen(grid, turn) {
   return `${rows.join('/')} ${turn} - - 0 1`;
 }
 
-export default function BoardEditorModal({ visible, initialFen, onClose, onApplyFen }) {
+export default function BoardEditorModal({
+  visible,
+  initialFen,
+  orientation = 'w',
+  onClose,
+  onStartAnalyzeFen,
+  onStartPlayEngineFen,
+}) {
   const [grid, setGrid] = useState(() => fenToGrid(initialFen));
   const [turn, setTurn] = useState(() => (initialFen.split(' ')[1] === 'b' ? 'b' : 'w'));
   const [brush, setBrush] = useState('wQ'); // piece key or 'ERASE'
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (visible) {
+      setGrid(fenToGrid(initialFen));
+      setTurn(initialFen.split(' ')[1] === 'b' ? 'b' : 'w');
+      setError('');
+    }
+  }, [visible, initialFen]);
 
   if (!visible) return null;
 
@@ -51,7 +66,21 @@ export default function BoardEditorModal({ visible, initialFen, onClose, onApply
     setError('');
     setGrid((prev) => {
       const next = prev.map((row) => [...row]);
-      next[r][f] = brush === 'ERASE' ? null : brush;
+      if (brush === 'ERASE') {
+        next[r][f] = null;
+      } else {
+        next[r][f] = next[r][f] === brush ? null : brush;
+      }
+      return next;
+    });
+  };
+
+  const handleSquareRightClick = (e, r, f) => {
+    e.preventDefault();
+    setError('');
+    setGrid((prev) => {
+      const next = prev.map((row) => [...row]);
+      next[r][f] = null;
       return next;
     });
   };
@@ -67,26 +96,32 @@ export default function BoardEditorModal({ visible, initialFen, onClose, onApply
     setTurn('w');
   };
 
-  const handleApply = () => {
+  const validateAndBuildFen = () => {
     const fen = gridToFen(grid, turn);
     try {
       new Chess(fen);
-      onApplyFen(fen);
-      onClose();
+      return fen;
     } catch {
       setError('Position must have exactly one White King and one Black King.');
+      return null;
     }
   };
+
+  const rowIndices = orientation === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+  const colIndices = orientation === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-editor" onClick={(e) => e.stopPropagation()}>
         <div className="import-header">
-          <h3>Board Setup Editor</h3>
+          <h3>Custom Position Setup</h3>
           <button className="icon-btn" onClick={onClose}>
             &#10005;
           </button>
         </div>
+        <p className="editor-hint">
+          Select a piece below and click squares to place (right-click to remove).
+        </p>
 
         <div className="editor-palette">
           {PALETTE.map((key) => (
@@ -99,23 +134,24 @@ export default function BoardEditorModal({ visible, initialFen, onClose, onApply
           ))}
           <button
             className={`palette-btn erase ${brush === 'ERASE' ? 'active' : ''}`}
-            title="Clear square"
+            title="Eraser (or right-click any square)"
             onClick={() => setBrush('ERASE')}
           >
             &#10005;
           </button>
         </div>
 
-        <div className="editor-board">
-          {RANKS.map((rank, r) =>
-            FILES.map((file, f) => {
+        <div className="editor-board" onContextMenu={(e) => e.preventDefault()}>
+          {rowIndices.map((r) =>
+            colIndices.map((f) => {
               const isLight = (r + f) % 2 === 0;
               const pieceKey = grid[r][f];
               return (
                 <div
-                  key={file + rank}
+                  key={FILES[f] + RANKS[r]}
                   className={`editor-sq ${isLight ? 'light' : 'dark'}`}
                   onClick={() => handleSquareClick(r, f)}
+                  onContextMenu={(e) => handleSquareRightClick(e, r, f)}
                 >
                   {pieceKey && (
                     <div
@@ -150,8 +186,32 @@ export default function BoardEditorModal({ visible, initialFen, onClose, onApply
           <button className="mini-btn" onClick={handleClear}>
             Clear
           </button>
-          <button className="mini-btn primary" onClick={handleApply}>
-            Apply Position
+        </div>
+
+        <div className="editor-start-actions">
+          <button
+            className="mini-btn primary"
+            onClick={() => {
+              const fen = validateAndBuildFen();
+              if (fen) {
+                onStartAnalyzeFen(fen);
+                onClose();
+              }
+            }}
+          >
+            Analyze Position
+          </button>
+          <button
+            className="mini-btn"
+            onClick={() => {
+              const fen = validateAndBuildFen();
+              if (fen) {
+                onStartPlayEngineFen(fen);
+                onClose();
+              }
+            }}
+          >
+            Play vs Engine
           </button>
         </div>
 

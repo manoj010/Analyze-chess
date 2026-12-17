@@ -67,6 +67,7 @@ export default function AnalysisPanel({
   currentNodeId,
   onJumpToNode,
   onOpenImportExport,
+  onOpenBoardEditor,
   reviewState,
   onToggleReview,
   isGameOver,
@@ -285,6 +286,13 @@ export default function AnalysisPanel({
           onClick={onOpenImportExport}
         >
           PGN / FEN
+        </button>
+        <button
+          className="tool-pill"
+          title="Set up a custom board position"
+          onClick={onOpenBoardEditor}
+        >
+          Setup Board
         </button>
         <button
           className={`tool-pill ${reviewState?.running ? 'active' : ''}`}

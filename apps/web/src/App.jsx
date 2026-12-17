@@ -1062,6 +1062,7 @@ export default function App() {
           currentNodeId={currentNode.id}
           onJumpToNode={jumpToNode}
           onOpenImportExport={() => setImportModalOpen(true)}
+          onOpenBoardEditor={() => setEditorModalOpen(true)}
           reviewState={reviewState}
           onToggleReview={handleToggleReview}
           isGameOver={chess.isGameOver()}
@@ -1208,6 +1209,15 @@ export default function App() {
           setActiveTab('openings');
           resetGame(orientation);
         }}
+        onStartCustomPosition={() => {
+          setStartMenuVisible(false);
+          setAppMode('analyze');
+          setVsEngine(false);
+          setAnalysisEnabled(true);
+          setOpeningsTabVisible(false);
+          setActiveTab('analysis');
+          setEditorModalOpen(true);
+        }}
       />
 
       <ImportExportModal
@@ -1223,8 +1233,24 @@ export default function App() {
       <BoardEditorModal
         visible={editorModalOpen}
         initialFen={currentNode.fen}
+        orientation={orientation}
         onClose={() => setEditorModalOpen(false)}
-        onApplyFen={(fen) => resetGame(orientation, fen)}
+        onStartAnalyzeFen={(fen) => {
+          setAppMode('analyze');
+          setVsEngine(false);
+          setAnalysisEnabled(true);
+          setOpeningsTabVisible(false);
+          setActiveTab('analysis');
+          resetGame(orientation, fen);
+        }}
+        onStartPlayEngineFen={(fen) => {
+          setAppMode('play_engine');
+          setVsEngine(true);
+          setAnalysisEnabled(false);
+          setOpeningsTabVisible(false);
+          setActiveTab('analysis');
+          resetGame(orientation, fen);
+        }}
       />
     </div>
   );
